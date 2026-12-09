@@ -22,19 +22,21 @@ export interface PadInput {
   /** joystick, right = +x, forward = +y, length ≤ 1 */
   x: number;
   y: number;
-  /** camera turn speed, -1..1 */
-  cam: number;
   jump: boolean;
   action: boolean;
   ability: boolean;
 }
 
-export const NO_INPUT: PadInput = { x: 0, y: 0, cam: 0, jump: false, action: false, ability: false };
+export const NO_INPUT: PadInput = { x: 0, y: 0, jump: false, action: false, ability: false };
 
 /** Controller → screen */
 export type ToScreen =
   | { t: "hello"; hero: number; token?: string }
-  | { t: "input"; x: number; y: number; c: number; j: 0 | 1; a: 0 | 1; k: 0 | 1 }
+  /**
+   * lx/ly: camera look since the previous input message, radians (they add up on the screen).
+   * r: tap counter, bumped every time the player taps to put the camera back behind.
+   */
+  | { t: "input"; x: number; y: number; lx: number; ly: number; r: number; j: 0 | 1; a: 0 | 1; k: 0 | 1 }
   | { t: "start" }
   | { t: "ping"; ts: number }
   | { t: "rtt"; ms: number };
@@ -82,7 +84,7 @@ export function isHero(v: unknown): v is HeroIndex {
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
 /** Accept only sane values from a phone: joystick inside the unit circle, flags as booleans. */
-export function sanitizeInput(msg: { x?: unknown; y?: unknown; c?: unknown; j?: unknown; a?: unknown; k?: unknown }): PadInput {
+export function sanitizeInput(msg: { x?: unknown; y?: unknown; j?: unknown; a?: unknown; k?: unknown }): PadInput {
   let x = clamp(num(msg.x), -1, 1);
   let y = clamp(num(msg.y), -1, 1);
   const len = Math.hypot(x, y);
@@ -90,7 +92,23 @@ export function sanitizeInput(msg: { x?: unknown; y?: unknown; c?: unknown; j?: 
     x /= len;
     y /= len;
   }
-  return { x, y, cam: clamp(num(msg.c), -1, 1), jump: msg.j === 1, action: msg.a === 1, ability: msg.k === 1 };
+  return { x, y, jump: msg.j === 1, action: msg.a === 1, ability: msg.k === 1 };
+}
+
+/** Look deltas from one message: at most half a turn, so a glitch can't spin the camera. */
+export function sanitizeLook(msg: { lx?: unknown; ly?: unknown }): { dx: number; dy: number } {
+  return { dx: clamp(num(msg.lx), -Math.PI, Math.PI), dy: clamp(num(msg.ly), -Math.PI / 2, Math.PI / 2) };
+}
+
+/**
+ * Stick response: a gentle curve so small tilts give fine control
+ * (sneaking along a ledge) and full tilt still means top speed.
+ */
+export function stickCurve(x: number, y: number): { x: number; y: number } {
+  const len = Math.hypot(x, y);
+  if (len === 0) return { x: 0, y: 0 };
+  const out = Math.min(1, 0.35 * len + 0.65 * len * len);
+  return { x: (x / len) * out, y: (y / len) * out };
 }
 
 /** Joystick in screen pixels (y down) → normalised stick (y up), with a dead zone. */

@@ -1,12 +1,14 @@
 // Room state held by the screen: who holds Luca and Nicole, their input, the phase.
 
 import type { Conn, Host } from "../shared/transport";
+import { NO_LOOK, type Look } from "../game/sim/camera";
 import {
   HEROES,
   NO_INPUT,
   isHero,
   randomToken,
   sanitizeInput,
+  sanitizeLook,
   type HeroIndex,
   type PadInput,
   type Phase,
@@ -19,6 +21,11 @@ export interface Seat {
   token: string;
   conn: Conn | null;
   input: PadInput;
+  /** look deltas received since the game last read them */
+  look: { dx: number; dy: number };
+  /** last tap counter seen, and whether a tap is waiting to be read */
+  tapCount: number;
+  tapped: boolean;
   rtt: number | null;
   lastSeen: number;
 }
@@ -64,6 +71,16 @@ export class GameRoom {
 
   input(hero: HeroIndex): PadInput {
     return this.seats[hero]?.conn ? this.seats[hero]!.input : NO_INPUT;
+  }
+
+  /** Camera look gathered since the last call (then cleared). */
+  takeLook(hero: HeroIndex): Look {
+    const seat = this.seats[hero];
+    if (!seat?.conn) return NO_LOOK;
+    const look = { dx: seat.look.dx, dy: seat.look.dy, recenter: seat.tapped };
+    seat.look.dx = seat.look.dy = 0;
+    seat.tapped = false;
+    return look;
   }
 
   send(hero: HeroIndex, msg: ToController) {
@@ -114,9 +131,18 @@ export class GameRoom {
       seat.lastSeen = performance.now();
 
       switch (msg.t) {
-        case "input":
+        case "input": {
           seat.input = sanitizeInput(msg);
+          const l = sanitizeLook(msg);
+          seat.look.dx += l.dx;
+          seat.look.dy += l.dy;
+          const r = Number(msg.r) | 0;
+          if (r !== seat.tapCount) {
+            seat.tapCount = r;
+            seat.tapped = true;
+          }
           return; // read every frame by the game, no redraw needed
+        }
         case "ping":
           conn.send({ t: "pong", ts: msg.ts } satisfies ToController);
           return;
@@ -150,13 +176,26 @@ export class GameRoom {
     }
     if (!seat || !sameOwner) {
       // new owner, or a seat whose phone went away
-      seat = { hero, token: randomToken(), conn: null, input: NO_INPUT, rtt: null, lastSeen: 0 };
+      seat = {
+        hero,
+        token: randomToken(),
+        conn: null,
+        input: NO_INPUT,
+        look: { dx: 0, dy: 0 },
+        tapCount: 0,
+        tapped: false,
+        rtt: null,
+        lastSeen: 0,
+      };
       this.seats[hero] = seat;
     }
     if (seat.conn && seat.conn !== conn) seat.conn.close();
     seat.conn = conn;
     seat.lastSeen = performance.now();
     seat.input = NO_INPUT;
+    seat.look = { dx: 0, dy: 0 };
+    seat.tapCount = 0; // a reconnecting phone restarts its counter
+    seat.tapped = false;
 
     this.send(hero, { t: "welcome", hero, token: seat.token, phase: this.phase, layout: "base" });
     this.send(hero, { t: "layout", layout: "base", ability: HEROES[hero].ability, enabled: false });

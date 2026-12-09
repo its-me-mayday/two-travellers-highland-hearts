@@ -9,7 +9,7 @@ import { GameRoom } from "./room";
 import { hostRoom, netMode, RoomTakenError, type Host } from "../shared/transport";
 import { HEROES, isValidCode, randomCode, type HeroIndex } from "../shared/protocol";
 import type { Game } from "../game/game";
-import { attachKeyboard, keyboardInput, mergeInput } from "../game/keyboard";
+import { attachKeyboard, keyboardInput, keyboardLook, mergeInput, mergeLook } from "../game/keyboard";
 
 // The 3D game (three.js + Rapier WASM) loads in the background while people join.
 const gameModule = import("../game/game");
@@ -151,6 +151,7 @@ async function main() {
       const { Game } = await gameModule;
       game = await Game.create($("#game"), {
         input: (hero) => (keysMode ? mergeInput(room.input(hero), keyboardInput(hero)) : room.input(hero)),
+        look: (hero, dt) => (keysMode ? mergeLook(room.takeLook(hero), keyboardLook(hero, dt)) : room.takeLook(hero)),
         buzz: (hero, ms) => room.buzz(hero, ms),
       });
     } catch (e) {

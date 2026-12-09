@@ -5,7 +5,7 @@ import type { HeroIndex, PadInput } from "../shared/protocol";
 import { HERO_LOOKS } from "../shared/look";
 import { MEADOW, type Level } from "./sim/level";
 import { MOVE, landMotion, newMotion, stepMotion, type Motion } from "./sim/movement";
-import { CAM, stepCamYaw } from "./sim/camera";
+import { CAM, camOffset, newRig, stepCamera, type CamRig, type Look } from "./sim/camera";
 import { Physics, initPhysics, type Body } from "./physics";
 import { buildWorld, type WorldView } from "./render/world";
 import { buildHero, type HeroView } from "./render/hero";
@@ -18,7 +18,8 @@ const tmpAim = new THREE.Vector3();
 const tmpDir = new THREE.Vector3();
 const tmpBody = new THREE.Vector3();
 const tmpCam = new THREE.Vector3();
-const CAM_LIFTS = [0, 2.5, 5, 8];
+/** extra pitch to try, in order, when a wall hides the traveller */
+const PITCH_BOOSTS = [0, 0.3, 0.6, 0.9];
 const MAX_STEPS = 5;
 
 interface Traveller {
@@ -30,19 +31,23 @@ interface Traveller {
   /** last place we stood safely, for respawning after a fall */
   safe: THREE.Vector3;
   safeTimer: number;
-  camYaw: number;
+  rig: CamRig;
+  /** look input received but not yet applied: phones send at ~30 Hz, the screen smooths it out */
+  lookBuf: { dx: number; dy: number };
   camera: THREE.PerspectiveCamera;
   camTarget: THREE.Vector3;
   /** current camera distance from the aim point (shorter when a wall is in the way) */
   camDist: number;
-  /** extra camera height to see over a wall */
-  camLift: number;
+  /** extra pitch to see over a wall */
+  camBoost: number;
   input: PadInput;
 }
 
 export interface GameHooks {
   /** current input for a hero (phone + keyboard) */
   input(hero: HeroIndex): PadInput;
+  /** camera look since the last frame (phone drag + keyboard) */
+  look(hero: HeroIndex, dt: number): Look;
   /** short vibration on that hero's phone */
   buzz(hero: HeroIndex, ms: number): void;
 }
@@ -97,12 +102,13 @@ export class Game {
       feet,
       safe: feet.clone(),
       safeTimer: 0,
-      camYaw: this.level.spawnYaw,
+      rig: newRig(this.level.spawnYaw),
+      lookBuf: { dx: 0, dy: 0 },
       camera,
       camTarget: feet.clone(),
       camDist: 99,
-      camLift: 0,
-      input: { x: 0, y: 0, cam: 0, jump: false, action: false, ability: false },
+      camBoost: 0,
+      input: { x: 0, y: 0, jump: false, action: false, ability: false },
     };
     view.root.position.copy(feet);
     view.root.rotation.y = t.motion.facing;
@@ -133,6 +139,12 @@ export class Game {
     this.paused = p;
   }
 
+  /** Camera yaw and pitch of a hero (for tests). */
+  cameraOf(hero: HeroIndex): { yaw: number; pitch: number } {
+    const r = this.travellers[hero].rig;
+    return { yaw: r.yaw, pitch: r.pitch };
+  }
+
   /** Feet position of a hero (for tests and the HUD). */
   where(hero: HeroIndex): THREE.Vector3 {
     return this.travellers[hero].feet.clone();
@@ -152,7 +164,16 @@ export class Game {
 
     for (const t of this.travellers) {
       const speed = Math.min(1, Math.hypot(t.motion.vx, t.motion.vz) / MOVE.speed);
-      t.camYaw = stepCamYaw(t.camYaw, t.input.cam, t.input.y, t.motion.facing, speed, dt);
+      const look = this.hooks.look(t.hero, dt);
+      t.lookBuf.dx += look.dx;
+      t.lookBuf.dy += look.dy;
+      const k = 1 - Math.exp(-dt * 28);
+      const dx = Math.abs(t.lookBuf.dx) < 1e-4 ? t.lookBuf.dx : t.lookBuf.dx * k;
+      const dy = Math.abs(t.lookBuf.dy) < 1e-4 ? t.lookBuf.dy : t.lookBuf.dy * k;
+      t.lookBuf.dx -= dx;
+      t.lookBuf.dy -= dy;
+      if (look.recenter) t.lookBuf.dx = t.lookBuf.dy = 0;
+      stepCamera(t.rig, { dx, dy, recenter: look.recenter }, t.motion.facing, speed, dt);
       t.view.root.position.copy(t.feet);
       t.view.root.rotation.y = t.motion.facing;
       t.view.animate(dt, speed, t.motion.grounded, t.motion.vy);
@@ -164,7 +185,7 @@ export class Game {
 
   private fixedStep(dt: number) {
     for (const t of this.travellers) {
-      const want = stepMotion(t.motion, t.input, t.camYaw, dt);
+      const want = stepMotion(t.motion, t.input, t.rig.yaw, dt);
       const res = this.physics.move(t.body, want);
       const impact = landMotion(t.motion, want, res.moved, res.grounded);
       t.feet.copy(res.feet);
@@ -210,38 +231,34 @@ export class Game {
     // over a ledge isn't enough. If a wall is in the way, first look from higher
     // up (over the wall), and only then pull the camera in.
     const body = tmpBody.set(t.feet.x, t.feet.y + 0.4, t.feet.z);
-    const camAt = (lift: number, dist: number, out: THREE.Vector3) => {
-      const d = tmpDir.set(-Math.cos(t.camYaw) * CAM.distance, CAM.height + lift - CAM.aim, Math.sin(t.camYaw) * CAM.distance);
-      return out.copy(aim).addScaledVector(d.normalize(), dist);
-    };
-    const fullFor = (lift: number) => Math.hypot(CAM.distance, CAM.height + lift - CAM.aim);
-    const clearance = (lift: number) => {
-      const full = fullFor(lift);
-      const to = camAt(lift, full, tmpCam).sub(body);
+    const pitchWith = (boost: number) => Math.min(CAM.maxPitch + 0.2, t.rig.pitch + boost);
+    const clearance = (boost: number) => {
+      const o = camOffset(t.rig.yaw, pitchWith(boost));
+      const to = tmpCam.set(aim.x + o.x * CAM.distance, aim.y + o.y * CAM.distance, aim.z + o.z * CAM.distance).sub(body);
       const len = to.length();
-      const hit = this.physics.rayToLevel(body, to.divideScalar(len), len);
-      return hit / len;
+      return this.physics.rayToLevel(body, to.divideScalar(len), len) / len;
     };
-    let lift = CAM_LIFTS[CAM_LIFTS.length - 1];
+    let boost = PITCH_BOOSTS[PITCH_BOOSTS.length - 1];
     let bestSeen = -1;
-    for (const l of CAM_LIFTS) {
-      const seen = clearance(l);
+    for (const b of PITCH_BOOSTS) {
+      const seen = clearance(b);
       if (seen > 0.97) {
-        lift = l;
+        boost = b;
         break;
       }
       if (seen > bestSeen) {
         bestSeen = seen;
-        lift = l;
+        boost = b;
       }
     }
     const ease = 1 - Math.exp(-dt * 3);
-    t.camLift += (lift - t.camLift) * (lift > t.camLift ? 1 - Math.exp(-dt * 8) : ease);
+    t.camBoost += (boost - t.camBoost) * (boost > t.camBoost ? 1 - Math.exp(-dt * 8) : ease);
 
     // never put the camera inside something: pull in in front of walls at once, ease back out
-    const full = fullFor(t.camLift);
-    const back = camAt(t.camLift, 1, tmpCam).sub(aim);
-    const free = Math.max(1.2, this.physics.rayToLevel(aim, back, full) - 0.35);
+    const o = camOffset(t.rig.yaw, pitchWith(t.camBoost));
+    const back = tmpDir.set(o.x, o.y, o.z);
+    // looking up from below, the ground is close: shorten the arm instead of digging in
+    const free = Math.max(1.2, this.physics.rayToLevel(aim, back, CAM.distance) - 0.35);
     t.camDist = free < t.camDist ? free : t.camDist + (free - t.camDist) * ease;
     t.camera.position.copy(aim).addScaledVector(back, t.camDist);
     t.camera.lookAt(aim);
