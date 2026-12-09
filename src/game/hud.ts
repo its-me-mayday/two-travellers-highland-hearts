@@ -22,6 +22,8 @@ export class Hud {
   private line: HTMLElement;
   private card: HTMLElement;
   private typing = { text: "", shown: 0 };
+  private postcard: HTMLElement;
+  private postcardTimer = 0;
 
   constructor(container: HTMLElement) {
     this.root = document.createElement("div");
@@ -31,6 +33,7 @@ export class Hud {
       <div class="hud-half hud-right"><div class="hud-hearts"></div><div class="hud-prompt" hidden></div></div>
       <div class="hud-objective" hidden></div>
       <div class="hud-banner" hidden><div class="hud-who"></div><div class="hud-line"></div></div>
+      <div class="hud-postcard" hidden><p class="hud-postcard-kicker">Cartolina trovata</p><h3></h3><p class="hud-postcard-text"></p><p class="hud-postcard-count"></p></div>
       <div class="hud-card" hidden></div>`;
     container.appendChild(this.root);
     this.root.querySelectorAll<HTMLElement>(".hud-hearts").forEach((h) => this.hearts.push(h));
@@ -40,6 +43,19 @@ export class Hud {
     this.who = this.root.querySelector(".hud-who")!;
     this.line = this.root.querySelector(".hud-line")!;
     this.card = this.root.querySelector(".hud-card")!;
+    this.postcard = this.root.querySelector(".hud-postcard")!;
+  }
+
+  /** A found postcard, shown for a few seconds. */
+  showPostcard(title: string, text: string, found: number, total: number) {
+    this.postcard.querySelector("h3")!.textContent = title;
+    this.postcard.querySelector(".hud-postcard-text")!.textContent = text;
+    this.postcard.querySelector(".hud-postcard-count")!.textContent = `${found} di ${total}`;
+    this.postcard.hidden = false;
+    this.postcard.classList.remove("in");
+    void this.postcard.offsetWidth;
+    this.postcard.classList.add("in");
+    this.postcardTimer = 7;
   }
 
   setHearts(hero: HeroIndex, n: number, max: number) {
@@ -86,6 +102,10 @@ export class Hud {
 
   /** typewriter effect for the dialogue line */
   update(dt: number) {
+    if (this.postcardTimer > 0) {
+      this.postcardTimer -= dt;
+      if (this.postcardTimer <= 0) this.postcard.hidden = true;
+    }
     if (this.typing.shown < this.typing.text.length) {
       this.typing.shown = Math.min(this.typing.text.length, this.typing.shown + dt * 55);
       this.line.textContent = this.typing.text.slice(0, Math.floor(this.typing.shown));

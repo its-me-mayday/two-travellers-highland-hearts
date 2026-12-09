@@ -93,18 +93,68 @@ export const SPOTS = {
 
 export type Zone = "gate" | "midges" | "sheep" | "castle";
 
+/**
+ * Easter eggs: postcards from the real road trip (29 Aug – 7 Sep 2026),
+ * hidden around Edinburgh, one per stop. [x, z], title, text.
+ */
+export const POSTCARDS: { at: [number, number]; title: string; text: string }[] = [
+  {
+    at: [-12, 9.5],
+    title: "Edimburgo, 29 agosto",
+    text: "Si ritira l'auto all'aeroporto. Guida a sinistra, rotonde al contrario: non impazzire.",
+  },
+  {
+    at: [5.2, -5.6],
+    title: "Pitlochry",
+    text: "Prima tappa verso nord. Le Highlands cominciano qui.",
+  },
+  {
+    at: [-5.2, -25.4],
+    title: "Aberdeen",
+    text: "La città di granito sul mare del Nord.",
+  },
+  {
+    at: [-14, -63],
+    title: "Inverness e Loch Ness",
+    text: "Due notti, un giro sul lago, il castello di Urquhart. Nessie? Timida.",
+  },
+  {
+    at: [5.3, -59.6],
+    title: "Isola di Skye",
+    text: "Base ad Armadale. Al Co-op, l'unico whisky davvero dell'isola: Talisker.",
+  },
+  {
+    at: [-3, -88],
+    title: "Ardnamurchan",
+    text: "Il distributore di Kilchoan ha chiuso a ottobre 2025. Il pieno si fa a Mallaig, e chi l'aveva segnato sulla mappa aveva ragione.",
+  },
+  {
+    at: [12.2, -106],
+    title: "Tobermory, isola di Mull",
+    text: "Le case colorate sul porto. Al posto di Fort William, e ne è valsa la pena.",
+  },
+  {
+    at: [4.6, -121.5],
+    title: "Stirling, 7 settembre",
+    text: "Ultimo castello, poi di nuovo Edimburgo. Fine del viaggio, inizio del gioco.",
+  },
+];
+
+/** The road-trip hire car, parked by the palace. */
+export const HIRE_CAR = { x: 13, z: 21, yaw: 0.4 } as const;
+
 const STONES = ["#b8a27f", "#a3927a", "#8e8577", "#c4b08a", "#9f9a8e", "#b5ab98", "#7f776c"];
 const ROOFS = ["#4a4f58", "#565a63", "#3f444c"];
 const SHOPS: { color: string; name: string }[] = [
   { color: "#2f5d46", name: "Tartan & Co" },
-  { color: "#7a2430", name: "Whisky Shop" },
-  { color: "#243d6b", name: "Cashmere" },
+  { color: "#7a2430", name: "Talisker" },
+  { color: "#243d6b", name: "Viaggi di Nicole" },
   { color: "#5b2f4f", name: "Fudge Kitchen" },
   { color: "#3a3a3a", name: "Haggis Hut" },
   { color: "#6b4a23", name: "Tea Room" },
   { color: "#1f4f5f", name: "Bagpipes" },
   { color: "#7a3f22", name: "Shortbread" },
-  { color: "#2d4b2d", name: "Kilt Maker" },
+  { color: "#2d4b2d", name: "Bugfix Café" },
   { color: "#4b2a6b", name: "Ghost Tours" },
 ];
 
@@ -238,6 +288,8 @@ export function edinburghBlocks(): Block[] {
   for (const [x, z] of PROPS.trees) B.push(box(x - 0.3, x + 0.3, 0, 4, z - 0.3, z + 0.3));
   // the statue on the esplanade
   B.push(box(-11.7, -9.3, 0, 2, ESPLANADE.z1 + 1.8, ESPLANADE.z1 + 4.2));
+  // the hire car
+  B.push({ p: [HIRE_CAR.x, 0.75, HIRE_CAR.z], s: [3.9, 1.5, 1.8], r: [0, HIRE_CAR.yaw, 0], m: "invisible" });
   // the post box
   B.push(box(-5.6, -5.2, 0, 1.4, -27.2, -26.8));
 

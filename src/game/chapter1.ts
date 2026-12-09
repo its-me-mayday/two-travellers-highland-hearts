@@ -12,9 +12,21 @@ import type { Motion } from "./sim/movement";
 import type { HeroView, Pose } from "./render/hero";
 import { buildHero } from "./render/hero";
 import { buildHamish, buildSheep, buildSwarm, setFrozen, type CowView, type SheepView, type SwarmView } from "./render/creatures";
-import { buildBridge, buildGate, buildHackBox, buildScale, type BoxView, type BridgeView, type GateView, type ScaleView } from "./render/props";
+import {
+  buildBridge,
+  buildGate,
+  buildHackBox,
+  buildHireCar,
+  buildPostcard,
+  buildScale,
+  type BoxView,
+  type BridgeView,
+  type GateView,
+  type PostcardView,
+  type ScaleView,
+} from "./render/props";
 import { signTexture } from "./render/materials";
-import { MOAT, OBJECTIVES, SPOTS, STREET, ESPLANADE, PLAZA, type Stage, type Zone } from "./sim/edinburgh";
+import { HIRE_CAR, MOAT, OBJECTIVES, POSTCARDS, SPOTS, STREET, ESPLANADE, PLAZA, type Stage, type Zone } from "./sim/edinburgh";
 import { seeded } from "./sim/random";
 import type { Look } from "../shared/look";
 
@@ -94,8 +106,19 @@ const LINES: Record<string, Line[]> = {
   bridge: [{ who: "Luca", text: "Ponte giù. Dopo di te." }],
   finish: [
     { who: "Cailleach", text: "Due cuori caldi nella MIA città? Che schifo. Ci vediamo a Pitlochry, colombelle." },
-    { who: "Hamish", text: "Uh, permalosa. Andiamo: il prossimo treno per le Highlands non aspetta." },
+    { who: "Hamish", text: "Uh, permalosa. Andiamo, le Highlands vi aspettano." },
+    { who: "Hamish", text: "E ricordatevi: a Kilchoan il distributore è chiuso. Il pieno fatelo a Mallaig." },
   ],
+  hamishMap: [
+    { who: "Hamish", text: "Ho sentito che avete una mappa del viaggio con sette livelli. Sette! Io ne ho uno solo: erba." },
+    { who: "Nicole", text: "Quella è opera sua. Ingegneri." },
+    { who: "Luca", text: "Dettagli da ingegnere. Il distributore chiuso l'abbiamo segnato, però." },
+  ],
+  car: [
+    { who: "Nicole", text: "La nostra macchina a noleggio! Targa NON IMPAZZIRE." },
+    { who: "Luca", text: "Guida a sinistra e rotonde al contrario: il nome era d'obbligo." },
+  ],
+  allPostcards: [{ who: "Hamish", text: "Tutte le cartoline! Il viaggio intero, da Edimburgo a Edimburgo. Mi commuovo. È il fieno." }],
   lockedBox: [{ who: "Luca", text: "È ghiacciata. Prima serve la pesa piena." }],
 };
 
@@ -196,6 +219,8 @@ export class Chapter1 {
   private bridgeLowering = false;
   private checkpoint = 0;
   private thawProgress = 0;
+  private postcards: { view: PostcardView; at: THREE.Vector3; title: string; text: string; found: boolean }[] = [];
+  private postcardsFound = 0;
 
   constructor(private w: World) {
     const scene = w.scene;
@@ -286,6 +311,19 @@ export class Chapter1 {
     this.bridge.setDown(0);
     scene.add(this.bridge.root);
 
+    // easter eggs: the road trip's postcards and its hire car
+    for (const pc of POSTCARDS) {
+      const view = buildPostcard(pc.title);
+      const at = new THREE.Vector3(pc.at[0], 1.0, pc.at[1]);
+      view.root.position.copy(at);
+      scene.add(view.root);
+      this.postcards.push({ view, at, title: pc.title, text: pc.text, found: false });
+    }
+    const car = buildHireCar();
+    car.position.set(HIRE_CAR.x, 0, HIRE_CAR.z);
+    car.rotation.y = HIRE_CAR.yaw;
+    scene.add(car);
+
     this.queue("intro");
     w.hud.setObjective(OBJECTIVES.intro);
     for (const a of w.actors) w.phoneHint(a.hero, OBJECTIVES.intro);
@@ -314,6 +352,7 @@ export class Chapter1 {
       winch: [this.winchBox.locked, this.winchBox.progress, this.winchBox.done],
       bridge: this.bridgeDown,
       hearts: this.w.actors.map((a) => a.hearts),
+      postcards: this.postcardsFound,
     };
   }
 
@@ -598,6 +637,7 @@ export class Chapter1 {
       }
     }
 
+    this.easterEggs(t);
     this.storyTriggers();
     this.checkpoints();
     this.prompts();
@@ -729,6 +769,32 @@ export class Chapter1 {
     if (Math.random() < dt * 20) this.w.fx.midge(sw.pos);
   }
 
+  private easterEggs(t: number) {
+    const w = this.w;
+    for (const pc of this.postcards) {
+      if (pc.found) continue;
+      pc.view.animate(t + pc.at.x);
+      const who = w.actors.find((a) => flat(a.feet, pc.at) < 1.2 && Math.abs(a.feet.y + 1 - pc.at.y) < 1.5);
+      if (!who) continue;
+      pc.found = true;
+      pc.view.root.visible = false;
+      this.postcardsFound++;
+      w.fx.sparkle(pc.at, "#ffe28a", 18);
+      w.fx.hearts3(pc.at, 3);
+      w.buzz(who.hero, 50);
+      w.hud.showPostcard(pc.title, pc.text, this.postcardsFound, this.postcards.length);
+      if (this.postcardsFound === this.postcards.length) this.queue("allPostcards");
+    }
+    // Hamish's comment on the seven-layer map, once the intro is over and both are near him
+    if (this.said.has("intro") && this.lines.length === 0 && w.actors.every((a) => flat(a.feet, this.hamishPos) < 4)) this.queue("hamishMap");
+    if (w.actors.some((a) => Math.hypot(a.feet.x - HIRE_CAR.x, a.feet.z - HIRE_CAR.z) < 3.5)) this.queue("car");
+  }
+
+  /** postcards found / total, for the end card */
+  get postcardScore(): [number, number] {
+    return [this.postcardsFound, this.postcards.length];
+  }
+
   private storyTriggers() {
     const a = this.w.actors;
     const minZ = Math.min(a[0].feet.z, a[1].feet.z);
@@ -767,7 +833,13 @@ export class Chapter1 {
       this.queue("finish");
       this.cheer();
       this.thawProgress = 1;
-      setTimeout(() => this.w.hud.showCard("Edimburgo: completato!", "Il cancello è aperto, i midges spariti, le pecore felici. Prossima fermata: Pitlochry."), 9000);
+      setTimeout(() => {
+        const [found, total] = this.postcardScore;
+        this.w.hud.showCard(
+          "Edimburgo: completato!",
+          `Il cancello è aperto, i midges spariti, le pecore felici. Cartoline del viaggio trovate: ${found} di ${total}. Prossima fermata: Pitlochry.`,
+        );
+      }, 12000);
     }
   }
 

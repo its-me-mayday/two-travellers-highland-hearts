@@ -53,6 +53,10 @@ Up the Royal Mile from Holyrood Park to the Castle:
   drawbridge winch. Then Luca hacks it, the bridge comes down, and the Cailleach
   shows up to complain.
 
+Easter eggs from our real road trip (29 Aug – 7 Sep 2026): eight postcards
+hidden around the city, one per stop of the trip, the hire car parked by the
+palace, and a few shops you might recognise.
+
 Three hearts each; run out and you're back at the last checkpoint. Hamish the
 Highland cow comments on everything.
 

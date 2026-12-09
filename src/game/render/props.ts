@@ -254,3 +254,156 @@ export function buildBridge(width: number, length: number): BridgeView {
     },
   };
 }
+
+// ------------------------------------------------------------------ easter eggs
+
+function postcardTexture(title: string): THREE.Texture {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 170;
+  const g = c.getContext("2d")!;
+  // sky, hills and a loch, like every Scottish postcard ever
+  const sky = g.createLinearGradient(0, 0, 0, 170);
+  sky.addColorStop(0, "#7fa8c9");
+  sky.addColorStop(1, "#efe3cf");
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 256, 170);
+  g.fillStyle = "#6f8f5a";
+  g.beginPath();
+  g.moveTo(0, 120);
+  g.lineTo(70, 70);
+  g.lineTo(130, 110);
+  g.lineTo(190, 60);
+  g.lineTo(256, 105);
+  g.lineTo(256, 170);
+  g.lineTo(0, 170);
+  g.fill();
+  g.fillStyle = "#5d8fa8";
+  g.fillRect(0, 135, 256, 35);
+  g.strokeStyle = "#ffffff";
+  g.lineWidth = 10;
+  g.strokeRect(5, 5, 246, 160);
+  // stamp with a heart
+  g.fillStyle = "#f4ecd8";
+  g.fillRect(196, 14, 44, 52);
+  g.fillStyle = "#e0567f";
+  g.font = "36px serif";
+  g.fillText("♥", 203, 54);
+  g.fillStyle = "#16212a";
+  g.font = "italic bold 22px Georgia, serif";
+  g.fillText(title.length > 18 ? title.slice(0, 17) + "…" : title, 16, 34, 175);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export interface PostcardView {
+  root: THREE.Group;
+  animate(t: number): void;
+}
+
+/** A postcard floating and turning, waiting to be picked up. */
+export function buildPostcard(title: string): PostcardView {
+  const root = new THREE.Group();
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.4), new THREE.MeshBasicMaterial({ map: postcardTexture(title), side: THREE.DoubleSide }));
+  root.add(card);
+  const glow = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.42, 32), new THREE.MeshBasicMaterial({ color: "#ffe28a", transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
+  glow.rotation.x = -Math.PI / 2;
+  glow.position.y = -0.85;
+  root.add(glow);
+  return {
+    root,
+    animate(t) {
+      card.rotation.y = t * 1.6;
+      card.position.y = Math.sin(t * 2.2) * 0.08;
+      glow.scale.setScalar(1 + Math.sin(t * 3) * 0.12);
+    },
+  };
+}
+
+function plateTexture(text: string): THREE.Texture {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 56;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#f2c230"; // UK rear plates are yellow
+  g.fillRect(0, 0, 256, 56);
+  g.strokeStyle = "#1a1a1a";
+  g.lineWidth = 4;
+  g.strokeRect(2, 2, 252, 52);
+  g.fillStyle = "#1a1a1a";
+  g.font = "bold 30px Arial, sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(text, 128, 30, 236);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** The road-trip hire car: a little hatchback, rear plate "NON IMPAZZIRE". */
+export function buildHireCar(): THREE.Group {
+  const root = new THREE.Group();
+  const paint = mat("#d9dde2");
+  const dark = mat("#26282c");
+  const glass = mat("#4a6074");
+  const body = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.75, 1.7), paint);
+  body.position.y = 0.65;
+  root.add(body);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.65, 1.55), paint);
+  cabin.position.set(-0.35, 1.32, 0);
+  root.add(cabin);
+  for (const side of [-1, 1]) {
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.5), glass);
+    w.position.set(-0.35, 1.35, side * 0.78);
+    if (side < 0) w.rotation.y = Math.PI;
+    root.add(w);
+  }
+  const ws = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.55), glass);
+  ws.position.set(0.81, 1.33, 0);
+  ws.rotation.y = Math.PI / 2;
+  ws.rotation.x = 0;
+  root.add(ws);
+  const rear = ws.clone();
+  rear.position.x = -1.51;
+  rear.rotation.y = -Math.PI / 2;
+  root.add(rear);
+  for (const [x, z] of [
+    [1.2, 0.8],
+    [1.2, -0.8],
+    [-1.2, 0.8],
+    [-1.2, -0.8],
+  ]) {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.22, 16), dark);
+    wheel.rotation.x = Math.PI / 2;
+    wheel.position.set(x, 0.34, z);
+    root.add(wheel);
+  }
+  for (const side of [-1, 1]) {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.3), new THREE.MeshBasicMaterial({ color: "#fff2c4" }));
+    lamp.position.set(1.91, 0.8, side * 0.6);
+    root.add(lamp);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.26), new THREE.MeshBasicMaterial({ color: "#c8303a" }));
+    tail.position.set(-1.91, 0.85, side * 0.62);
+    root.add(tail);
+  }
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.2), new THREE.MeshBasicMaterial({ map: plateTexture("NON IMPAZZIRE") }));
+  plate.position.set(-1.92, 0.6, 0);
+  plate.rotation.y = -Math.PI / 2;
+  root.add(plate);
+  // a heart on the boot, and the suitcases on the roof
+  const heart = new THREE.Mesh(new THREE.CircleGeometry(0.12, 16), mat("#e0567f"));
+  heart.position.set(-1.92, 1.0, -0.5);
+  heart.rotation.y = -Math.PI / 2;
+  root.add(heart);
+  for (const [x, c] of [
+    [-0.7, "#b8462e"],
+    [0.0, "#3f6b45"],
+  ] as const) {
+    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.35, 0.9), mat(c));
+    bag.position.set(x, 1.83, 0);
+    root.add(bag);
+  }
+  root.traverse((o) => ((o as THREE.Mesh).isMesh ? ((o.castShadow = true), (o.receiveShadow = true)) : 0));
+  return root;
+}
