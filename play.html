@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#16212a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./favicon.svg" />
+    <title>Two Travellers · Controller</title>
+  </head>
+  <body class="controller">
+    <!-- 1. Join -->
+    <section id="join" class="join">
+      <header class="join-brand">
+        <h1>Two Travellers</h1>
+        <p>Highland Hearts</p>
+      </header>
+      <form id="join-form" class="join-form" autocomplete="off">
+        <label id="code-field" class="field">
+          <span>Codice stanza</span>
+          <input id="code" name="code" inputmode="text" autocapitalize="characters" maxlength="4" spellcheck="false" placeholder="ABCD" required />
+        </label>
+        <p id="room-line" class="room-line" hidden>Stanza <strong id="room-code"></strong></p>
+
+        <fieldset class="pick">
+          <legend>Chi sei?</legend>
+          <label class="pick-card" data-hero="0">
+            <input type="radio" name="hero" value="0" />
+            <span class="pick-badge" aria-hidden="true">L</span>
+            <span class="pick-name">Luca</span>
+            <span class="pick-role">L'ingegnere informatico</span>
+          </label>
+          <label class="pick-card" data-hero="1">
+            <input type="radio" name="hero" value="1" />
+            <span class="pick-badge" aria-hidden="true">N</span>
+            <span class="pick-name">Nicole</span>
+            <span class="pick-role">L'agente di viaggio</span>
+          </label>
+        </fieldset>
+
+        <p id="join-error" class="join-error" role="alert"></p>
+        <div class="join-cta"><button id="join-btn" class="btn btn-big" type="submit">Si parte</button></div>
+      </form>
+    </section>
+
+    <!-- 2. Pad -->
+    <section id="pad" class="pad" hidden>
+      <header class="pad-bar">
+        <span id="me" class="me"></span>
+        <span id="status" class="status"></span>
+        <span id="ping" class="pad-ping"></span>
+        <button id="start" class="pill pill-go" type="button" hidden>Partiamo</button>
+      </header>
+
+      <div id="stick-zone" class="stick-zone" aria-label="Joystick: trascina per camminare">
+        <div id="stick" class="stick"><div id="stick-knob" class="stick-knob"></div></div>
+        <p class="zone-help">Trascina per camminare</p>
+      </div>
+
+      <div id="look-zone" class="look-zone" aria-label="Trascina per girare la visuale">
+        <p class="zone-help">Trascina qui per girare la visuale</p>
+      </div>
+
+      <div class="buttons">
+        <button id="ability" class="act act-ability" type="button" disabled>
+          <span class="act-label">Abilità</span>
+          <span id="ability-name" class="act-sub"></span>
+        </button>
+        <button id="action" class="act act-action" type="button">Azione</button>
+        <button id="jump" class="act act-jump" type="button">Salta</button>
+      </div>
+
+      <div id="fs-tip" class="fs-tip" hidden>
+        <p>Per giocare a tutto schermo su iPhone: tocca <strong>Condividi</strong>, poi <strong>Aggiungi alla schermata Home</strong>, e apri Two Travellers da lì.</p>
+        <button id="fs-tip-close" class="pill" type="button">Ok</button>
+      </div>
+    </section>
+
+    <!-- overlays -->
+    <div id="rotate" class="overlay rotate" hidden>
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="8" width="24" height="44" rx="5" fill="none" stroke="currentColor" stroke-width="4"/><path d="M50 40a18 18 0 0 1-18 18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="m28 54 4 4-4 4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <p>Gira il telefono in orizzontale</p>
+    </div>
+
+    <div id="conn" class="overlay" hidden>
+      <p id="conn-msg">Mi ricollego allo schermo…</p>
+      <button id="leave" class="btn" type="button">Cambia stanza</button>
+    </div>
+
+    <script type="module" src="./src/controller/main.ts"></script>
+  </body>
+</html>
