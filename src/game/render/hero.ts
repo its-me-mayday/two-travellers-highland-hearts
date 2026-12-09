@@ -35,7 +35,7 @@ export interface HeroView {
   root: THREE.Group;
   animate(dt: number, s: HeroState): { footstep: boolean };
   land(strength: number): void;
-  /** where the trick happens, world space (laptop screen, flag tip, camera lens) */
+  /** where the trick happens, world space (phone hologram, flag tip, camera lens) */
   propPoint(out: THREE.Vector3): THREE.Vector3;
 }
 
@@ -201,7 +201,7 @@ export function buildHero(look: Look, kind: "luca" | "nicole" | "plain" = "plain
   d.armL.rotation.z = ARM_DOWN;
   d.armR.rotation.z = ARM_DOWN;
 
-  // props live in the right hand (or in front of the chest for the laptop);
+  // props live in the right hand (or in front of the chest for the phone);
   // only the travellers carry them
   const handR = new THREE.Group();
   handR.position.set(0.38, -0.16, -0.06);

@@ -13,7 +13,7 @@ export type Phase = "lobby" | "play" | "paused";
 
 /**
  * Which controls the phone shows. Every chapter brings its own layout
- * (laptop for Luca, flag for Nicole, ...); "base" is joystick + buttons.
+ * (super phone for Luca, flag for Nicole, ...); "base" is joystick + buttons.
  */
 export type PadLayout = "base";
 
