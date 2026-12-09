@@ -50,7 +50,9 @@ export type ToController =
   /** which heroes have a phone connected */
   | { t: "lobby"; present: [boolean, boolean] }
   | { t: "layout"; layout: PadLayout; ability: string; enabled: boolean }
-  | { t: "buzz"; ms: number };
+  | { t: "buzz"; ms: number }
+  /** the current objective, for the phone's status bar */
+  | { t: "hint"; text: string };
 
 /** Room codes avoid look-alike characters (0/O, 1/I/L). */
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";

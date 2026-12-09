@@ -1,38 +1,41 @@
-// The game on the screen: two travellers, vertical split-screen, fixed-step physics.
+// The game on the screen: two travellers in vertical split-screen, fixed-step
+// physics, third-person cameras, and the current chapter (Edinburgh).
 
 import * as THREE from "three";
 import type { HeroIndex, PadInput } from "../shared/protocol";
 import { HERO_LOOKS } from "../shared/look";
-import { MEADOW, type Level } from "./sim/level";
-import { MOVE, landMotion, newMotion, stepMotion, type Motion } from "./sim/movement";
+import { EDINBURGH } from "./sim/edinburgh";
+import type { Level } from "./sim/level";
+import { MOVE, angleDiff, landMotion, newMotion, stepMotion } from "./sim/movement";
 import { CAM, camOffset, newRig, stepCamera, type CamRig, type Look } from "./sim/camera";
 import { Physics, initPhysics, type Body } from "./physics";
-import { buildWorld, type WorldView } from "./render/world";
-import { buildHero, type HeroView } from "./render/hero";
+import { buildCity } from "./render/city";
+import { buildSky, SKY } from "./render/sky";
+import { Fx } from "./render/fx";
+import { wind } from "./render/materials";
+import { buildHero } from "./render/hero";
+import { Hud } from "./hud";
+import { Chapter1, MAX_HEARTS, type Actor, type World } from "./chapter1";
 
 /** Load the physics WASM early. */
 export const warmUp = initPhysics;
 
 const STEP = 1 / 60;
+const MAX_STEPS = 5;
 const tmpAim = new THREE.Vector3();
 const tmpDir = new THREE.Vector3();
 const tmpBody = new THREE.Vector3();
 const tmpCam = new THREE.Vector3();
 /** extra pitch to try, in order, when a wall hides the traveller */
 const PITCH_BOOSTS = [0, 0.3, 0.6, 0.9];
-const MAX_STEPS = 5;
 
-interface Traveller {
-  hero: HeroIndex;
+interface Traveller extends Actor {
   body: Body;
-  motion: Motion;
-  view: HeroView;
-  feet: THREE.Vector3;
   /** last place we stood safely, for respawning after a fall */
   safe: THREE.Vector3;
   safeTimer: number;
   rig: CamRig;
-  /** look input received but not yet applied: phones send at ~30 Hz, the screen smooths it out */
+  /** look input received but not yet applied: phones send at ~30 Hz, the screen smooths it */
   lookBuf: { dx: number; dy: number };
   camera: THREE.PerspectiveCamera;
   camTarget: THREE.Vector3;
@@ -40,7 +43,11 @@ interface Traveller {
   camDist: number;
   /** extra pitch to see over a wall */
   camBoost: number;
-  input: PadInput;
+  idleT: number;
+  lastFacing: number;
+  turn: number;
+  prevAction: boolean;
+  prevAbility: boolean;
 }
 
 export interface GameHooks {
@@ -50,20 +57,29 @@ export interface GameHooks {
   look(hero: HeroIndex, dt: number): Look;
   /** short vibration on that hero's phone */
   buzz(hero: HeroIndex, ms: number): void;
+  /** a line for the phone's status bar */
+  hint(hero: HeroIndex, text: string): void;
 }
 
 export class Game {
   private renderer: THREE.WebGLRenderer;
-  private world: WorldView;
+  private scene = new THREE.Scene();
+  private sun: THREE.DirectionalLight;
+  private sky: ReturnType<typeof buildSky>;
+  private fx: Fx;
+  private hud: Hud;
   private physics: Physics;
   private travellers: Traveller[];
+  private chapter: Chapter1;
+  private checkpoint: THREE.Vector3;
   private running = false;
   private paused = false;
   private last = 0;
   private acc = 0;
   private raf = 0;
+  private clock = 0;
 
-  static async create(container: HTMLElement, hooks: GameHooks, level: Level = MEADOW): Promise<Game> {
+  static async create(container: HTMLElement, hooks: GameHooks, level: Level = EDINBURGH): Promise<Game> {
     await initPhysics();
     return new Game(container, hooks, level);
   }
@@ -74,15 +90,54 @@ export class Game {
     private level: Level,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setScissorTest(true);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
     container.prepend(this.renderer.domElement);
 
-    this.world = buildWorld(level);
+    // light: a low northern sun and a cool sky
+    const scene = this.scene;
+    scene.fog = new THREE.Fog(SKY.fog, 45, 230);
+    scene.add(new THREE.HemisphereLight("#e6eeff", "#8a7d63", 1.25));
+    this.sun = new THREE.DirectionalLight("#ffe7c4", 2.6);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const sc = this.sun.shadow.camera;
+    sc.left = sc.bottom = -34;
+    sc.right = sc.top = 34;
+    sc.near = 1;
+    sc.far = 140;
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.02;
+    scene.add(this.sun, this.sun.target);
+
+    this.sky = buildSky();
+    scene.add(this.sky.group);
+    const city = buildCity();
+    scene.add(city.group);
+    this.fx = new Fx(city.smokers);
+    scene.add(this.fx.group);
+    this.hud = new Hud(container);
+
     this.physics = new Physics(level);
+    this.checkpoint = new THREE.Vector3(...level.spawn[0]).lerp(new THREE.Vector3(...level.spawn[1]), 0.5);
     this.travellers = ([0, 1] as const).map((hero) => this.spawn(hero));
+
+    const world: World = {
+      scene,
+      physics: this.physics,
+      fx: this.fx,
+      hud: this.hud,
+      actors: this.travellers,
+      buzz: (h, ms) => hooks.buzz(h, ms),
+      phoneHint: (h, text) => hooks.hint(h, text),
+      setCheckpoint: (at) => this.checkpoint.copy(at),
+      hurt: (a, from) => this.hurt(a as Traveller, from),
+    };
+    this.chapter = new Chapter1(world);
 
     addEventListener("resize", () => this.resize());
     this.resize();
@@ -90,25 +145,37 @@ export class Game {
 
   private spawn(hero: HeroIndex): Traveller {
     const at = this.level.spawn[hero];
-    const view = buildHero(HERO_LOOKS[hero]);
-    this.world.scene.add(view.root);
+    const view = buildHero(HERO_LOOKS[hero], hero === 0 ? "luca" : "nicole");
+    this.scene.add(view.root);
     const feet = new THREE.Vector3(...at);
-    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
     const t: Traveller = {
       hero,
       body: this.physics.addTraveller(at),
       motion: newMotion(this.level.spawnYaw),
       view,
       feet,
+      input: { x: 0, y: 0, jump: false, action: false, ability: false },
+      pose: "none",
+      poseT: 0,
+      poseLeft: 0,
+      hearts: MAX_HEARTS,
+      invuln: 0,
+      pressedAction: false,
+      pressedAbility: false,
+      cooldown: 0,
       safe: feet.clone(),
       safeTimer: 0,
       rig: newRig(this.level.spawnYaw),
       lookBuf: { dx: 0, dy: 0 },
-      camera,
+      camera: new THREE.PerspectiveCamera(55, 1, 0.1, 900),
       camTarget: feet.clone(),
       camDist: 99,
       camBoost: 0,
-      input: { x: 0, y: 0, jump: false, action: false, ability: false },
+      idleT: 0,
+      lastFacing: this.level.spawnYaw,
+      turn: 0,
+      prevAction: false,
+      prevAbility: false,
     };
     view.root.position.copy(feet);
     view.root.rotation.y = t.motion.facing;
@@ -139,19 +206,65 @@ export class Game {
     this.paused = p;
   }
 
+  /** Feet position of a hero (for tests and the HUD). */
+  where(hero: HeroIndex): THREE.Vector3 {
+    return this.travellers[hero].feet.clone();
+  }
+
   /** Camera yaw and pitch of a hero (for tests). */
   cameraOf(hero: HeroIndex): { yaw: number; pitch: number } {
     const r = this.travellers[hero].rig;
     return { yaw: r.yaw, pitch: r.pitch };
   }
 
-  /** Feet position of a hero (for tests and the HUD). */
-  where(hero: HeroIndex): THREE.Vector3 {
-    return this.travellers[hero].feet.clone();
+  /** Move a hero (debugging and tests). */
+  teleport(hero: HeroIndex, x: number, y: number, z: number) {
+    const t = this.travellers[hero];
+    const p = new THREE.Vector3(x, y, z);
+    this.physics.teleport(t.body, p);
+    t.feet.copy(p);
+    t.camTarget.copy(p);
+  }
+
+  /** Chapter state, for tests. */
+  get stage() {
+    return this.chapter.stage;
+  }
+
+  // ---- test hooks: scripted input and fast-forward without rendering
+  private override: (Partial<PadInput> | null)[] = [null, null];
+
+  /** Force a hero's input (tests); null gives control back to the phone. */
+  debugInput(hero: HeroIndex, input: Partial<PadInput> | null) {
+    this.override[hero] = input;
+  }
+
+  /** Run the simulation for `seconds` of game time, as fast as possible. */
+  advance(seconds: number) {
+    const n = Math.round(seconds * 30);
+    for (let i = 0; i < n; i++) this.update(1 / 30);
+  }
+
+  /** A peek at the chapter, for tests. */
+  debugState() {
+    return this.chapter.debugState();
   }
 
   private update(dt: number) {
-    for (const t of this.travellers) t.input = this.hooks.input(t.hero);
+    this.clock += dt;
+    wind.time.value = this.clock;
+
+    for (const t of this.travellers) {
+      const o = this.override[t.hero];
+      t.input = o ? { x: 0, y: 0, jump: false, action: false, ability: false, ...o } : this.hooks.input(t.hero);
+      t.pressedAction = t.input.action && !t.prevAction;
+      t.pressedAbility = t.input.ability && !t.prevAbility;
+      t.prevAction = t.input.action;
+      t.prevAbility = t.input.ability;
+      t.poseT += dt;
+      t.poseLeft = Math.max(0, t.poseLeft - dt);
+      t.invuln = Math.max(0, t.invuln - dt);
+    }
 
     this.acc += dt;
     let steps = 0;
@@ -162,8 +275,14 @@ export class Game {
     }
     if (steps === MAX_STEPS) this.acc = 0;
 
+    this.chapter.frame(dt);
+
     for (const t of this.travellers) {
       const speed = Math.min(1, Math.hypot(t.motion.vx, t.motion.vz) / MOVE.speed);
+      t.turn = t.turn * 0.8 + (angleDiff(t.lastFacing, t.motion.facing) / dt) * 0.2;
+      t.lastFacing = t.motion.facing;
+      t.idleT = speed < 0.05 && t.pose === "none" ? t.idleT + dt : 0;
+
       const look = this.hooks.look(t.hero, dt);
       t.lookBuf.dx += look.dx;
       t.lookBuf.dy += look.dy;
@@ -174,27 +293,53 @@ export class Game {
       t.lookBuf.dy -= dy;
       if (look.recenter) t.lookBuf.dx = t.lookBuf.dy = 0;
       stepCamera(t.rig, { dx, dy, recenter: look.recenter }, t.motion.facing, speed, dt);
+
       t.view.root.position.copy(t.feet);
       t.view.root.rotation.y = t.motion.facing;
-      t.view.animate(dt, speed, t.motion.grounded, t.motion.vy);
+      const { footstep } = t.view.animate(dt, {
+        speed,
+        grounded: t.motion.grounded,
+        vy: t.motion.vy,
+        turn: t.turn,
+        pose: t.pose,
+        poseT: t.poseT,
+        idleT: t.idleT,
+        hurtFlash: t.invuln > 0,
+      });
+      if (footstep && speed > 0.6) this.fx.dust(t.feet.clone().add(new THREE.Vector3(0, 0.05, 0)), 1);
       this.placeCamera(t, dt);
+      this.hud.setHearts(t.hero, t.hearts, MAX_HEARTS);
     }
+
     const mid = this.travellers[0].feet.clone().lerp(this.travellers[1].feet, 0.5);
-    this.world.followSun(mid);
+    this.sun.position.copy(mid).add(new THREE.Vector3(30, 46, 22));
+    this.sun.target.position.copy(mid);
+    this.sky.update(this.clock, mid);
+    this.fx.frost += (this.chapter.frost - this.fx.frost) * Math.min(1, dt);
+    this.fx.update(dt, mid, this.clock);
+    this.hud.update(dt);
   }
 
   private fixedStep(dt: number) {
     for (const t of this.travellers) {
-      const want = stepMotion(t.motion, t.input, t.rig.yaw, dt);
+      // no walking while hacking or hurt; slow while waving the flag
+      const busy = t.pose === "hack" || t.pose === "hurt";
+      const input = busy ? { ...t.input, x: 0, y: 0, jump: false } : t.pose === "flag" ? { ...t.input, x: t.input.x * 0.8, y: t.input.y * 0.8 } : t.input;
+      const want = stepMotion(t.motion, input, t.rig.yaw, dt);
       const res = this.physics.move(t.body, want);
       const impact = landMotion(t.motion, want, res.moved, res.grounded);
       t.feet.copy(res.feet);
 
-      if (impact > 6) t.view.land(impact / 18);
+      if (impact > 6) {
+        t.view.land(impact / 18);
+        this.fx.dust(t.feet.clone(), Math.min(10, Math.round(impact / 2)));
+      }
       if (impact > 15) this.hooks.buzz(t.hero, 40);
-      if (t.motion.jumped) this.hooks.buzz(t.hero, 15);
+      if (t.motion.jumped) {
+        this.hooks.buzz(t.hero, 15);
+        this.fx.dust(t.feet.clone(), 3);
+      }
 
-      // remember safe ground every half second
       if (t.motion.grounded) {
         t.safeTimer += dt;
         if (t.safeTimer > 0.5) {
@@ -202,20 +347,48 @@ export class Game {
           t.safeTimer = 0;
         }
       }
-      if (t.feet.y < this.level.killY) this.respawn(t);
+      if (t.feet.y < this.level.killY) this.respawn(t, false);
     }
+    this.chapter.fixed(dt);
     this.physics.step(dt);
   }
 
-  private respawn(t: Traveller) {
+  private hurt(t: Traveller, from: THREE.Vector3) {
+    if (t.invuln > 0) return;
+    t.hearts -= 1;
+    t.invuln = 1.5;
+    t.pose = "hurt";
+    t.poseT = 0;
+    t.poseLeft = 0.45;
+    const away = new THREE.Vector3(t.feet.x - from.x, 0, t.feet.z - from.z);
+    if (away.lengthSq() < 1e-4) away.set(Math.random() - 0.5, 0, Math.random() - 0.5);
+    away.normalize();
+    t.motion.vx = away.x * 7;
+    t.motion.vz = away.z * 7;
+    t.motion.vy = 5;
+    t.motion.grounded = false;
+    this.hooks.buzz(t.hero, 140);
+    this.fx.sparkle(t.feet.clone().add(new THREE.Vector3(0, 1.2, 0)), "#ff6a6a", 8);
+    if (t.hearts <= 0) setTimeout(() => this.respawn(t, true), 450);
+  }
+
+  private respawn(t: Traveller, atCheckpoint: boolean) {
     const other = this.travellers[1 - t.hero];
-    // land next to the partner if they're on solid ground, otherwise at our last safe spot
-    const to = other.motion.grounded && other.feet.y > this.level.killY ? other.feet.clone().add(new THREE.Vector3(0, 0.5, 0)) : t.safe.clone();
+    // a fall: land next to the partner if they're on solid ground, otherwise at our last safe spot.
+    // out of hearts: back to the last checkpoint.
+    const to = atCheckpoint
+      ? this.checkpoint.clone().add(new THREE.Vector3(t.hero === 0 ? -1 : 1, 0, 0))
+      : other.motion.grounded && other.feet.y > this.level.killY
+        ? other.feet.clone().add(new THREE.Vector3(0, 0.5, 0))
+        : t.safe.clone();
     to.y += 0.2;
     this.physics.teleport(t.body, to);
     t.feet.copy(to);
     t.motion = newMotion(t.motion.facing);
     t.motion.grounded = false;
+    t.hearts = MAX_HEARTS;
+    t.invuln = 1.5;
+    this.fx.sparkle(to.clone().add(new THREE.Vector3(0, 1, 0)), "#ffffff", 14);
     this.hooks.buzz(t.hero, 120);
   }
 
@@ -257,7 +430,6 @@ export class Game {
     // never put the camera inside something: pull in in front of walls at once, ease back out
     const o = camOffset(t.rig.yaw, pitchWith(t.camBoost));
     const back = tmpDir.set(o.x, o.y, o.z);
-    // looking up from below, the ground is close: shorten the arm instead of digging in
     const free = Math.max(1.2, this.physics.rayToLevel(aim, back, CAM.distance) - 0.35);
     t.camDist = free < t.camDist ? free : t.camDist + (free - t.camDist) * ease;
     t.camera.position.copy(aim).addScaledVector(back, t.camDist);
@@ -272,6 +444,7 @@ export class Game {
       t.camera.aspect = w / 2 / h;
       t.camera.updateProjectionMatrix();
     }
+    this.fx.setViewportHeight(h * this.renderer.getPixelRatio());
   }
 
   private render() {
@@ -282,8 +455,7 @@ export class Game {
       const x = t.hero === 0 ? 0 : w - half;
       this.renderer.setViewport(x, 0, half, h);
       this.renderer.setScissor(x, 0, half, h);
-      this.renderer.render(this.world.scene, t.camera);
+      this.renderer.render(this.scene, t.camera);
     }
   }
 }
-

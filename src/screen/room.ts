@@ -91,6 +91,14 @@ export class GameRoom {
     this.send(hero, { t: "buzz", ms });
   }
 
+  private hints: [string, string] = ["", ""];
+
+  hint(hero: HeroIndex, text: string) {
+    if (this.hints[hero] === text) return;
+    this.hints[hero] = text;
+    this.send(hero, { t: "hint", text });
+  }
+
   private broadcast(msg: ToController) {
     this.seats.forEach((s) => s?.conn?.send(msg));
   }
@@ -198,7 +206,8 @@ export class GameRoom {
     seat.tapped = false;
 
     this.send(hero, { t: "welcome", hero, token: seat.token, phase: this.phase, layout: "base" });
-    this.send(hero, { t: "layout", layout: "base", ability: HEROES[hero].ability, enabled: false });
+    this.send(hero, { t: "layout", layout: "base", ability: HEROES[hero].ability, enabled: true });
+    if (this.hints[hero]) this.send(hero, { t: "hint", text: this.hints[hero] });
     this.broadcast({ t: "lobby", present: this.present() });
     this.checkPause();
     this.changed();

@@ -53,6 +53,8 @@ const state = {
   action: false,
   ability: false,
   rtt: null as number | null,
+  /** the current objective from the screen */
+  hint: "",
   lastPong: 0,
 };
 
@@ -244,11 +246,15 @@ function onMessage(msg: ToController) {
       setPhase(state.phase);
       break;
     case "layout":
-      $("#ability-name").textContent = msg.enabled ? msg.ability : `${msg.ability} · presto`;
+      $("#ability-name").textContent = msg.enabled ? `${msg.ability} · tieni premuto` : `${msg.ability} · presto`;
       $<HTMLButtonElement>("#ability").disabled = !msg.enabled;
       break;
     case "buzz":
       vibrate(clamp(msg.ms, 5, 300));
+      break;
+    case "hint":
+      state.hint = msg.text;
+      setPhase(state.phase);
       break;
   }
 }
@@ -267,7 +273,7 @@ function setPhase(phase: Phase) {
         : `Aspettiamo ${other}`
       : phase === "paused"
         ? `In pausa: aspettiamo ${other}`
-        : "In viaggio";
+        : state.hint || "In viaggio";
 }
 
 // ---------------------------------------------------------------- pad

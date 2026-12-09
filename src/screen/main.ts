@@ -153,6 +153,7 @@ async function main() {
         input: (hero) => (keysMode ? mergeInput(room.input(hero), keyboardInput(hero)) : room.input(hero)),
         look: (hero, dt) => (keysMode ? mergeLook(room.takeLook(hero), keyboardLook(hero, dt)) : room.takeLook(hero)),
         buzz: (hero, ms) => room.buzz(hero, ms),
+        hint: (hero, text) => room.hint(hero, text),
       });
     } catch (e) {
       console.error(e);
@@ -164,7 +165,7 @@ async function main() {
     renderGame(room);
     game.start();
     // handy for debugging from the console
-    (window as unknown as { game: Game }).game = game;
+    (window as unknown as { tt: Game }).tt = game; // "game" would clash with the #game element
   });
 
   $("#start").addEventListener("click", () => room.start());
