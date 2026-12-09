@@ -53,18 +53,23 @@ Up the Royal Mile from Holyrood Park to the Castle:
   drawbridge winch. Then Luca hacks it, the bridge comes down, and the Cailleach
   shows up to complain.
 
-Easter eggs from our real road trip (29 Aug – 7 Sep 2026): eight postcards
-hidden around the city, one per stop of the trip, the hire car parked by the
-palace, and a few shops you might recognise.
+Nine postcards are hidden around the city, each with a curiosity about the place
+where you find it (Arthur's Seat, the Heart of Midlothian, the One O'Clock Gun…).
+A few easter eggs from our real road trip are in there too: the hire car parked
+by the palace, some shops, and Ciuffo's advice about fuel in Kilchoan.
 
-Three hearts each; run out and you're back at the last checkpoint. Hamish the
+Nobody tells you how to solve things: the objective says what, not how. If you
+stay stuck for a while, Ciuffo drops a hint, vague first and plain at the end.
+The chapter opens with a short film, and every big success gets its own cutscene.
+
+Three hearts each; run out and you're back at the last checkpoint. Ciuffo the
 Highland cow comments on everything.
 
 ## Roadmap
 
 1. ✅ Platform: room, QR, phone controllers (network layer from Love Racing)
 2. ✅ Two travellers in split-screen, third-person camera, look-around
-3. ✅ Chapter 1, Edinburgh: hack and guide flag, crowd puzzle, midges, sheep, scale and drawbridge, Hamish
+3. ✅ Chapter 1, Edinburgh: hack and guide flag, crowd puzzle, midges, sheep, scale and drawbridge, Ciuffo
 4. Bond meter and couple combos, Highland Games mini-games, saves, a proper boss fight
 5. Chapters 2–7: Pitlochry, Aberdeen, Loch Ness, Skye, Mull, Stirling
 6. Music, sound, ending
