@@ -1,6 +1,6 @@
 // Chapter 1, Edinburgh: the logic. Abilities (Luca's hack, Nicole's guide flag),
 // attacks (camera flash, umbrella), the crowd at the frozen gate, midge swarms,
-// frozen sheep, the livestock scale and the drawbridge, Hamish's commentary.
+// frozen sheep, the livestock scale and the drawbridge, Ciuffo's commentary.
 
 import * as THREE from "three";
 import type RAPIER from "@dimforge/rapier3d-compat";
@@ -11,7 +11,7 @@ import type { Hud, Speaker } from "./hud";
 import type { Motion } from "./sim/movement";
 import type { HeroView, Pose } from "./render/hero";
 import { buildHero } from "./render/hero";
-import { buildHamish, buildSheep, buildSwarm, setFrozen, type CowView, type SheepView, type SwarmView } from "./render/creatures";
+import { buildCiuffo, buildSheep, buildSwarm, setFrozen, type CowView, type SheepView, type SwarmView } from "./render/creatures";
 import {
   buildBridge,
   buildGate,
@@ -28,6 +28,7 @@ import {
 import { signTexture } from "./render/materials";
 import { HIRE_CAR, MOAT, OBJECTIVES, POSTCARDS, SPOTS, STREET, ESPLANADE, PLAZA, type Stage, type Zone } from "./sim/edinburgh";
 import { seeded } from "./sim/random";
+import type { Shot } from "./cinema";
 import type { Look } from "../shared/look";
 
 /** A traveller, as the chapter sees it. The game owns movement and camera. */
@@ -61,6 +62,9 @@ export interface World {
   setCheckpoint(at: THREE.Vector3): void;
   /** knock a traveller back and take a heart */
   hurt(a: Actor, from: THREE.Vector3): void;
+  /** play a cutscene (after any that is playing) */
+  cinematic(shots: Shot[], onDone?: () => void): void;
+  inCinema(): boolean;
 }
 
 export const MAX_HEARTS = 3;
@@ -73,44 +77,67 @@ const SWING = { range: 2.6, cos: -0.1, cooldown: 0.45, pose: 0.36 };
 
 type Line = { who: Speaker; text: string };
 
+/**
+ * Help comes only if you're stuck: after this many seconds in a stage,
+ * Ciuffo chimes in, vaguely first, plainly at the end.
+ */
+const HINTS: Partial<Record<Stage, [number, string][]>> = {
+  gate: [
+    [45, "Quella cassetta grigia sul marciapiede… sembra fatta apposta per un telefono un po' troppo furbo."],
+    [90, "E quei turisti? Se passasse una guida con la bandierina, la seguirebbero ovunque."],
+    [150, "Nicole, tieni premuto Abilità e portali via. Luca, tieni premuto Abilità vicino alla centralina."],
+  ],
+  midges: [
+    [30, "Contro i moscerini serve un colpo deciso. O un bel lampo di luce."],
+    [70, "Azione! Il flash di Luca, l'ombrello di Nicole."],
+  ],
+  sheep: [
+    [40, "Non sono cattive, sono solo gelide dentro. Un colpetto affettuoso e si sciolgono."],
+    [80, "Colpitele un paio di volte con Azione."],
+  ],
+  scale: [
+    [45, "Quella vecchia pesa… chissà cosa succede se ci sale sopra qualcuno di lanoso."],
+    [90, "Le pecore calme seguono chiunque abbia una bandierina. E la lancetta arriva fino a tre."],
+    [150, "Nicole, porta tre pecore sulla pesa con la bandierina."],
+  ],
+  bridge: [[25, "L'argano ora è libero dal ghiaccio. Luca, il tuo telefono non ha niente da dire?"]],
+};
+
 const LINES: Record<string, Line[]> = {
   intro: [
-    { who: "Hamish", text: "Ah, finalmente una coppia ancora calda! Benvenuti a Edimburgo, piccioncini." },
-    { who: "Hamish", text: "Sono Hamish: mucca delle Highlands, consulente di coppia, bellissimo." },
-    { who: "Hamish", text: "La Cailleach ha congelato i cuori di tutta la Scozia. Voi due siete gli unici immuni. Chissà come mai…" },
-    { who: "Hamish", text: "Risalite il Royal Mile fino al castello. E tenetevi per mano. Metaforicamente." },
+    { who: "Ciuffo", text: "Ah, finalmente una coppia ancora calda! Benvenuti a Edimburgo, piccioncini." },
+    { who: "Ciuffo", text: "Sono Ciuffo: mucca delle Highlands, consulente di coppia, bellissimo." },
+    { who: "Ciuffo", text: "Il castello è lassù, in cima al Royal Mile. E tenetevi per mano. Metaforicamente." },
   ],
   gate: [
     { who: "Nicole", text: "Il cancello è congelato!" },
-    { who: "Luca", text: "Quella centralina la posso hackerare. Se solo quei turisti si spostassero…" },
-    { who: "Hamish", text: "Nicole, cara: alza la bandierina. Nessun turista resiste a una guida." },
+    { who: "Luca", text: "E quella folla non si sposta di un millimetro. Tutti in posa per lo stesso selfie." },
   ],
   gateOpen: [
-    { who: "Luca", text: "Fatto! Il ghiaccio non regge il mio codice." },
-    { who: "Nicole", text: "Il tuo codice e la mia bandierina. Squadra." },
+    { who: "Nicole", text: "Il tuo telefono e la mia bandierina. Squadra." },
   ],
   midges: [
-    { who: "Hamish", text: "Midges! I veri padroni della Scozia. Luca, il flash! Nicole, l'ombrello!" },
+    { who: "Ciuffo", text: "Midges! I veri padroni della Scozia. Difendetevi!" },
   ],
   midgesDone: [{ who: "Nicole", text: "Spariti! Finalmente respiro. E i miei capelli ringraziano." }],
   sheep: [
     { who: "Luca", text: "Pecore. Congelate. E arrabbiate." },
-    { who: "Hamish", text: "Una botta d'affetto e tornano morbide. Colpitele… con amore." },
+    { who: "Nicole", text: "Povere. Hanno freddo dentro." },
   ],
   sheepDone: [{ who: "Nicole", text: "Guarda come sono tenere adesso! Me le porto tutte a casa." }],
   scale: [
-    { who: "Hamish", text: "La pesa del bestiame tiene chiuso l'argano del ponte. Servono tre pecore. Le ho contate io: sono bravissimo." },
-    { who: "Luca", text: "Nicole, tu porti le pecore, io mi occupo dell'argano." },
+    { who: "Luca", text: "Il ponte levatoio è alzato. E l'argano è sotto un blocco di ghiaccio." },
+    { who: "Nicole", text: "Una pesa per il bestiame, qui? Strano posto." },
   ],
   scaleDone: [{ who: "Nicole", text: "Tre pecore, zero proteste. Vai, amore!" }],
   bridge: [{ who: "Luca", text: "Ponte giù. Dopo di te." }],
   finish: [
     { who: "Cailleach", text: "Due cuori caldi nella MIA città? Che schifo. Ci vediamo a Pitlochry, colombelle." },
-    { who: "Hamish", text: "Uh, permalosa. Andiamo, le Highlands vi aspettano." },
-    { who: "Hamish", text: "E ricordatevi: a Kilchoan il distributore è chiuso. Il pieno fatelo a Mallaig." },
+    { who: "Ciuffo", text: "Uh, permalosa. Andiamo, le Highlands vi aspettano." },
+    { who: "Ciuffo", text: "E ricordatevi: a Kilchoan il distributore è chiuso. Il pieno fatelo a Mallaig." },
   ],
-  hamishMap: [
-    { who: "Hamish", text: "Ho sentito che avete una mappa del viaggio con sette livelli. Sette! Io ne ho uno solo: erba." },
+  ciuffoMap: [
+    { who: "Ciuffo", text: "Ho sentito che avete una mappa del viaggio con sette livelli. Sette! Io ne ho uno solo: erba." },
     { who: "Nicole", text: "Quella è opera sua. Ingegneri." },
     { who: "Luca", text: "Dettagli da ingegnere. Il distributore chiuso l'abbiamo segnato, però." },
   ],
@@ -118,8 +145,8 @@ const LINES: Record<string, Line[]> = {
     { who: "Nicole", text: "La nostra macchina a noleggio! Targa NON IMPAZZIRE." },
     { who: "Luca", text: "Guida a sinistra e rotonde al contrario: il nome era d'obbligo." },
   ],
-  allPostcards: [{ who: "Hamish", text: "Tutte le cartoline! Il viaggio intero, da Edimburgo a Edimburgo. Mi commuovo. È il fieno." }],
-  lockedBox: [{ who: "Luca", text: "È ghiacciata. Prima serve la pesa piena." }],
+  allPostcards: [{ who: "Ciuffo", text: "Tutte le cartoline! Il viaggio intero, da Edimburgo a Edimburgo. Mi commuovo. È il fieno." }],
+  lockedBox: [{ who: "Luca", text: "È ghiacciata. Qualcosa la tiene bloccata." }],
 };
 
 // ------------------------------------------------------------------ entities
@@ -143,6 +170,8 @@ interface Walker {
   slot: number;
   /** seconds spent pushing against something */
   stuck: number;
+  /** keep following for a moment if the flag drops (a hit, a cheer) */
+  grace: number;
 }
 
 interface Tourist extends Walker {
@@ -199,8 +228,8 @@ export class Chapter1 {
   private said = new Set<string>();
   private time = 0;
 
-  private hamish: CowView;
-  private hamishPos = new THREE.Vector3(...SPOTS.hamish);
+  private ciuffo: CowView;
+  private ciuffoPos = new THREE.Vector3(...SPOTS.ciuffo);
   private gate: GateView;
   private gateCollider: RAPIER.Collider | null;
   private gateOpen = 0;
@@ -219,16 +248,20 @@ export class Chapter1 {
   private bridgeLowering = false;
   private checkpoint = 0;
   private thawProgress = 0;
+  /** seconds in the current stage, and how many hints were given */
+  private stageT = 0;
+  private wasInCinema = false;
+  private hintsGiven = 0;
   private postcards: { view: PostcardView; at: THREE.Vector3; title: string; text: string; found: boolean }[] = [];
   private postcardsFound = 0;
 
   constructor(private w: World) {
     const scene = w.scene;
 
-    this.hamish = buildHamish();
-    this.hamish.root.position.copy(this.hamishPos);
-    this.hamish.root.rotation.y = Math.PI * 0.75; // facing the start, towards the travellers
-    scene.add(this.hamish.root);
+    this.ciuffo = buildCiuffo();
+    this.ciuffo.root.position.copy(this.ciuffoPos);
+    this.ciuffo.root.rotation.y = Math.PI * 0.75; // facing the start, towards the travellers
+    scene.add(this.ciuffo.root);
 
     // the frozen gate across the street, with its collider
     this.gate = buildGate(STREET.facade * 2 - 0.7);
@@ -257,7 +290,7 @@ export class Chapter1 {
       scene.add(view.root);
       const feet = new THREE.Vector3(x, 0, z);
       const body = w.physics.addTraveller([x, 0, z], { half: 0.4, radius: 0.36 });
-      this.tourists.push({ view, body, feet, vel: new THREE.Vector3(), facing: r() * 6, following: false, slot: i, stuck: 0, home: feet.clone() });
+      this.tourists.push({ view, body, feet, vel: new THREE.Vector3(), facing: r() * 6, following: false, slot: i, stuck: 0, grace: 0, home: feet.clone() });
     });
 
     SPOTS.sheep.forEach(([x, z], i) => {
@@ -274,6 +307,7 @@ export class Chapter1 {
         following: false,
         slot: i,
         stuck: 0,
+        grace: 0,
         mood: "frozen",
         hp: 2,
         timer: r() * 2,
@@ -324,12 +358,65 @@ export class Chapter1 {
     car.rotation.y = HIRE_CAR.yaw;
     scene.add(car);
 
-    this.queue("intro");
-    w.hud.setObjective(OBJECTIVES.intro);
-    for (const a of w.actors) w.phoneHint(a.hero, OBJECTIVES.intro);
   }
 
-  /** Is Hamish (or anyone) talking: the game uses it to slow nothing, just for animation. */
+  /** After the opening film: Ciuffo says hello and the first objective appears. */
+  begin() {
+    this.w.hud.showLocation("Edimburgo", "Royal Mile");
+    this.queue("intro");
+    this.w.hud.setObjective(OBJECTIVES.intro);
+    for (const a of this.w.actors) this.w.phoneHint(a.hero, OBJECTIVES.intro);
+  }
+
+  /** The opening film: the city, the Cailleach's frost, and the two of them. */
+  introShots(): Shot[] {
+    return [
+      {
+        from: [[130, 42, 45], [20, 10, -40]],
+        to: [[95, 30, 12], [0, 6, -60]],
+        dur: 7,
+        say: { who: "Ciuffo", text: "Scozia. Una città di pietra, vento e cornamuse, sotto un vecchio vulcano." },
+      },
+      {
+        from: [[0, 17, 4], [0, 6, -40]],
+        to: [[0, 11, -38], [0, 4, -92]],
+        dur: 7.5,
+        say: { who: "Ciuffo", text: "Edimburgo: il castello lassù, il Royal Mile quaggiù, e in mezzo festoni, whisky e turisti." },
+      },
+      {
+        from: [[0, 5, -76], [0, 15, -135]],
+        to: [[0, 9, -92], [0, 22, -145]],
+        dur: 6,
+        say: { who: "Ciuffo", text: "Poi una notte scese dalle Highlands la Cailleach, la strega dell'inverno. E lei l'amore non lo sopporta." },
+      },
+      {
+        from: [[-1.5, 2.4, -27], [-5, 1.2, -33]],
+        to: [[2.5, 2.1, -36], [-5, 1, -34]],
+        dur: 5.5,
+        say: { who: "Ciuffo", text: "Con un soffio gelato congelò la città. E ogni cuore di Scozia." },
+      },
+      {
+        from: [[-1, 3.2, -11], [0, 2, -22]],
+        to: [[1.8, 2.6, -15.5], [5, 1.2, -19]],
+        dur: 5,
+        say: { who: "Ciuffo", text: "Cancelli di ghiaccio, pecore scorbutiche, turisti immobili in posa per un selfie…" },
+      },
+      {
+        from: [[7, 3, 9], [0, 1, 14]],
+        to: [[-7, 2.4, 9], [0, 1, 14]],
+        dur: 6,
+        say: { who: "Ciuffo", text: "Tutti. Tranne due." },
+      },
+      {
+        from: [[0, 1.9, 9.2], [0, 1.2, 14]],
+        to: [[0, 1.6, 10.6], [0, 1.2, 14]],
+        dur: 5,
+        card: { kicker: "Capitolo 1", title: "Edimburgo", sub: "Two Travellers · Highland Hearts" },
+      },
+    ];
+  }
+
+  /** Is Ciuffo (or anyone) talking: the game uses it to slow nothing, just for animation. */
   get speaker(): Speaker | null {
     return this.lines[0]?.who ?? null;
   }
@@ -363,7 +450,7 @@ export class Chapter1 {
     this.said.add(key);
     const wasEmpty = this.lines.length === 0;
     this.lines.push(...LINES[key]);
-    if (wasEmpty) this.showLine();
+    if (wasEmpty && !this.w.inCinema()) this.showLine();
   }
 
   private showLine() {
@@ -377,6 +464,8 @@ export class Chapter1 {
   private setStage(s: Stage) {
     if (this.stage === s) return;
     this.stage = s;
+    this.stageT = 0;
+    this.hintsGiven = 0;
     this.w.hud.setObjective(OBJECTIVES[s]);
     for (const a of this.w.actors) this.w.phoneHint(a.hero, OBJECTIVES[s]);
   }
@@ -403,6 +492,14 @@ export class Chapter1 {
   }
 
   private openGate() {
+    this.w.cinematic([
+      {
+        from: [[-2.5, 2.6, -12.5], [0, 2, -22]],
+        to: [[1.5, 4.2, -14], [0, 1.4, -23]],
+        dur: 3.6,
+        say: { who: "Luca", text: "Accesso consentito. Il ghiaccio non regge il mio codice." },
+      },
+    ]);
     this.w.fx.ice(new THREE.Vector3(0, 2.5, SPOTS.gate.z), 60);
     if (this.gateCollider) this.w.physics.removeCollider(this.gateCollider);
     this.gateCollider = null;
@@ -414,6 +511,14 @@ export class Chapter1 {
   }
 
   private lowerBridge() {
+    this.w.cinematic([
+      {
+        from: [[-10, 4.5, -108], [0, 2, -116]],
+        to: [[-7, 6, -104], [0, 0, -116]],
+        dur: 3.8,
+        say: { who: "Luca", text: "Argano sbloccato. Ponte in discesa." },
+      },
+    ]);
     this.bridgeLowering = true;
     this.w.fx.sparkle(this.winchBox.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), "#3fd47a", 16);
     this.cheer();
@@ -428,15 +533,19 @@ export class Chapter1 {
     // followers: tourists and calm sheep go after Nicole's flag
     let slot = 0;
     const followers: Walker[] = [];
-    for (const t of this.tourists) {
-      t.following = flagUp && (t.following || flat(t.feet, nicole.feet) < FLAG_RANGE);
-      if (t.following) followers.push(t);
-    }
-    for (const s of this.sheep) {
-      if (s.mood !== "calm") continue;
-      s.following = flagUp && (s.following || flat(s.feet, nicole.feet) < FLAG_RANGE);
-      if (s.following) followers.push(s);
-    }
+    const follow = (w: Walker) => {
+      if (flagUp) {
+        w.following ||= flat(w.feet, nicole.feet) < FLAG_RANGE;
+        w.grace = 1.5;
+      } else if (w.following && nicole.poseLeft > 0) {
+        // she only lowered the flag because something happened: wait a moment
+        w.grace -= dt;
+        w.following = w.grace > 0;
+      } else w.following = false;
+      if (w.following) followers.push(w);
+    };
+    this.tourists.forEach(follow);
+    for (const s of this.sheep) if (s.mood === "calm") follow(s);
     for (const f of followers) f.slot = slot++;
 
     for (const t of this.tourists) {
@@ -552,22 +661,23 @@ export class Chapter1 {
     const t = this.time;
     const w = this.w;
 
-    // dialogue
-    if (this.lines.length) {
+    // dialogue (the cutscenes speak for themselves)
+    if (this.lines.length && !w.inCinema()) {
+      if (this.wasInCinema) this.showLine(); // pick the conversation back up after a cutscene
       this.lineT -= dt;
       if (this.lineT <= 0) {
         this.lines.shift();
         this.showLine();
       }
     }
-    this.hamish.animate(t, this.speaker === "Hamish");
-    // Hamish turns to whoever is nearest
-    const nh = this.nearest(this.hamishPos);
+    this.ciuffo.animate(t, this.speaker === "Ciuffo");
+    // Ciuffo turns to whoever is nearest
+    const nh = this.nearest(this.ciuffoPos);
     if (nh && nh.d < 12) {
-      const want = yawTo(this.hamishPos, nh.a.feet);
-      let d = want - this.hamish.root.rotation.y;
+      const want = yawTo(this.ciuffoPos, nh.a.feet);
+      let d = want - this.ciuffo.root.rotation.y;
       d = Math.atan2(Math.sin(d), Math.cos(d));
-      this.hamish.root.rotation.y += d * Math.min(1, dt * 2);
+      this.ciuffo.root.rotation.y += d * Math.min(1, dt * 2);
     }
 
     // abilities and attacks
@@ -614,6 +724,14 @@ export class Chapter1 {
     if (full && !this.scaleFull) {
       this.scaleFull = true;
       this.winchBox.locked = false;
+      w.cinematic([
+        {
+          from: [[3, 3.2, -103], [8.6, 1, -108]],
+          to: [[4.5, 2.4, -105], [8.6, 0.9, -108]],
+          dur: 2.8,
+          say: { who: "Nicole", text: "La lancetta è arrivata a tre! Guarda l'argano!" },
+        },
+      ]);
       w.fx.ice(this.winchBox.pos.clone().add(new THREE.Vector3(0, 1, 0)), 30);
       w.fx.hearts3(new THREE.Vector3(SPOTS.plate.x, 1.5, SPOTS.plate.z), 8);
       this.queue("scaleDone");
@@ -637,10 +755,11 @@ export class Chapter1 {
       }
     }
 
+    this.wasInCinema = w.inCinema();
     this.easterEggs(t);
     this.storyTriggers();
     this.checkpoints();
-    this.prompts();
+    this.hints(dt);
   }
 
   private actorFrame(a: Actor, dt: number) {
@@ -785,8 +904,8 @@ export class Chapter1 {
       w.hud.showPostcard(pc.title, pc.text, this.postcardsFound, this.postcards.length);
       if (this.postcardsFound === this.postcards.length) this.queue("allPostcards");
     }
-    // Hamish's comment on the seven-layer map, once the intro is over and both are near him
-    if (this.said.has("intro") && this.lines.length === 0 && w.actors.every((a) => flat(a.feet, this.hamishPos) < 4)) this.queue("hamishMap");
+    // Ciuffo's comment on the seven-layer map, once the intro is over and both are near him
+    if (this.said.has("intro") && this.lines.length === 0 && w.actors.every((a) => flat(a.feet, this.ciuffoPos) < 4)) this.queue("ciuffoMap");
     if (w.actors.some((a) => Math.hypot(a.feet.x - HIRE_CAR.x, a.feet.z - HIRE_CAR.z) < 3.5)) this.queue("car");
   }
 
@@ -830,16 +949,34 @@ export class Chapter1 {
     }
     if (minZ < SPOTS.finish && this.bridgeDown >= 1 && !this.finished) {
       this.finished = true;
-      this.queue("finish");
       this.cheer();
       this.thawProgress = 1;
-      setTimeout(() => {
-        const [found, total] = this.postcardScore;
-        this.w.hud.showCard(
-          "Edimburgo: completato!",
-          `Il cancello è aperto, i midges spariti, le pecore felici. Cartoline del viaggio trovate: ${found} di ${total}. Prossima fermata: Pitlochry.`,
-        );
-      }, 12000);
+      // the Cailleach's farewell over the castle, then the chapter card
+      this.w.cinematic(
+        [
+          {
+            from: [[0, 3, -116], [0, 14, -145]],
+            to: [[0, 8, -104], [0, 20, -150]],
+            dur: 6,
+            say: { who: "Cailleach", text: "Due cuori caldi nella MIA città? Che schifo. Ci vediamo a Pitlochry, colombelle." },
+          },
+          {
+            from: [[0, 2.2, -116.5], [0, 1.2, -121]],
+            to: [[0, 1.8, -117.8], [0, 1.2, -121]],
+            dur: 4,
+            say: { who: "Ciuffo", text: "Uh, permalosa. E ricordatevi: a Kilchoan il distributore è chiuso. Il pieno fatelo a Mallaig." },
+          },
+        ],
+        () => {
+          const [found, total] = this.postcardScore;
+          this.w.hud.showCard(
+            "Capitolo 1 completato",
+            "Edimburgo",
+            `Il cancello è aperto, i moscerini spariti, le pecore felici. Cartoline trovate: ${found} di ${total}. Prossima fermata: Pitlochry.`,
+          );
+        },
+      );
+
     }
   }
 
@@ -855,20 +992,29 @@ export class Chapter1 {
     }
   }
 
-  private prompts() {
-    const [luca, nicole] = this.w.actors;
-    const hud = this.w.hud;
-    let lp: string | null = null;
+  private hints(dt: number) {
+    if (this.lines.length || this.w.inCinema() || this.stage === "intro") return; // never talk over someone
+    this.stageT += dt;
+    const list = HINTS[this.stage];
+    const next = list?.[this.hintsGiven];
+    if (!next || this.stageT < next[0]) return;
+    this.hintsGiven++;
+    this.lines.push({ who: "Ciuffo", text: next[1] });
+    this.showLine();
+  }
+
+  /**
+   * What to show over the world for a hero: a "hold the ability" button when
+   * Luca stands right at a box he could hack. Nothing tells you what to do
+   * from afar: you find out by getting close.
+   */
+  marker(hero: HeroIndex): { pos: THREE.Vector3; kind: "hold" | "locked"; progress: number } | null {
+    if (hero !== 0) return null;
+    const luca = this.w.actors[0];
     for (const b of this.boxes) {
-      if (b.done || flat(luca.feet, b.pos) > HACK_RANGE + 1.5) continue;
-      lp = b.locked ? "Ghiacciata: serve la pesa piena" : flat(luca.feet, b.pos) < HACK_RANGE ? "Tieni premuto Abilità: Hack" : "Avvicinati alla centralina";
+      if (b.done || flat(luca.feet, b.pos) > HACK_RANGE) continue;
+      return { pos: b.pos.clone().add(new THREE.Vector3(0, 1.9, 0)), kind: b.locked ? "locked" : "hold", progress: b.progress };
     }
-    hud.setPrompt(0, lp);
-    let np: string | null = null;
-    const crowdNear = !this.gateBox.done && this.tourists.some((t) => flat(t.feet, nicole.feet) < FLAG_RANGE) && nicole.pose !== "flag";
-    const sheepNear = this.sheep.some((s) => s.mood === "calm" && flat(s.feet, nicole.feet) < FLAG_RANGE) && nicole.pose !== "flag" && !this.scaleFull;
-    if (crowdNear || sheepNear) np = "Tieni premuto Abilità: Bandierina";
-    if (nicole.pose === "flag") np = "Ti seguono! Portali via";
-    hud.setPrompt(1, np);
+    return null;
   }
 }

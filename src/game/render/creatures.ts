@@ -1,4 +1,4 @@
-// Everyone else in Edinburgh: Hamish the Highland cow, the sheep, the midge
+// Everyone else in Edinburgh: Ciuffo the Highland cow, the sheep, the midge
 // swarms, and the people the Cailleach froze in place.
 
 import * as THREE from "three";
@@ -24,14 +24,14 @@ export function setFrozen(root: THREE.Object3D, frozen: boolean) {
   });
 }
 
-// ------------------------------------------------------------------ Hamish
+// ------------------------------------------------------------------ Ciuffo
 
 export interface CowView {
   root: THREE.Group;
   animate(t: number, talking: boolean): void;
 }
 
-export function buildHamish(): CowView {
+export function buildCiuffo(): CowView {
   const root = new THREE.Group();
   const fur = toon("#b8652e");
   const furDark = toon("#9a5225");
@@ -110,7 +110,7 @@ export function buildHamish(): CowView {
     ear.position.set(0.1, 0.05, side * 0.36);
     head.add(ear);
   }
-  // a tartan bonnet, because Hamish
+  // a tartan bonnet, because Ciuffo
   const bonnet = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.32, 0.1, 14), toon("#244a7a"));
   bonnet.position.set(0.1, 0.3, 0);
   bonnet.rotation.z = -0.25;

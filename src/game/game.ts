@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import type { HeroIndex, PadInput } from "../shared/protocol";
 import { HERO_LOOKS } from "../shared/look";
-import { EDINBURGH } from "./sim/edinburgh";
+import { EDINBURGH, OBJECTIVES } from "./sim/edinburgh";
 import type { Level } from "./sim/level";
 import { MOVE, angleDiff, landMotion, newMotion, stepMotion } from "./sim/movement";
 import { CAM, camOffset, newRig, stepCamera, type CamRig, type Look } from "./sim/camera";
@@ -16,6 +16,7 @@ import { wind } from "./render/materials";
 import { buildHero } from "./render/hero";
 import { Hud } from "./hud";
 import { Chapter1, MAX_HEARTS, type Actor, type World } from "./chapter1";
+import { Cinema, type Shot } from "./cinema";
 
 /** Load the physics WASM early. */
 export const warmUp = initPhysics;
@@ -48,6 +49,9 @@ interface Traveller extends Actor {
   turn: number;
   prevAction: boolean;
   prevAbility: boolean;
+  prevJump: boolean;
+  /** blinking after a hit (not the same as being untouchable during a cutscene) */
+  blinkT: number;
 }
 
 export interface GameHooks {
@@ -78,6 +82,8 @@ export class Game {
   private acc = 0;
   private raf = 0;
   private clock = 0;
+  private cinema: Cinema;
+  private tmpV = new THREE.Vector3();
 
   static async create(container: HTMLElement, hooks: GameHooks, level: Level = EDINBURGH): Promise<Game> {
     await initPhysics();
@@ -121,6 +127,21 @@ export class Game {
     this.fx = new Fx(city.smokers);
     scene.add(this.fx.group);
     this.hud = new Hud(container);
+    this.cinema = new Cinema(
+      (shot) => {
+        if (shot.say) this.hud.say(shot.say.who, shot.say.text);
+        if (shot.card) this.hud.showCard(shot.card.kicker, shot.card.title, shot.card.sub);
+        else this.hud.hideCard();
+      },
+      (playing, skippable) => {
+        this.hud.setCinema(playing, skippable);
+        if (!playing) {
+          this.hud.say(null, "");
+          this.hud.hideCard();
+        }
+        for (const h of [0, 1] as const) hooks.hint(h, playing ? "Guardate lo schermo…" : OBJECTIVES[this.chapter?.stage ?? "intro"]);
+      },
+    );
 
     this.physics = new Physics(level);
     this.checkpoint = new THREE.Vector3(...level.spawn[0]).lerp(new THREE.Vector3(...level.spawn[1]), 0.5);
@@ -136,8 +157,12 @@ export class Game {
       phoneHint: (h, text) => hooks.hint(h, text),
       setCheckpoint: (at) => this.checkpoint.copy(at),
       hurt: (a, from) => this.hurt(a as Traveller, from),
+      cinematic: (shots: Shot[], onDone?: () => void) => this.cinema.play({ shots, skippable: false, onDone }),
+      inCinema: () => this.cinema.playing,
     };
     this.chapter = new Chapter1(world);
+    // the opening film, then the chapter begins
+    this.cinema.play({ shots: this.chapter.introShots(), skippable: true, onDone: () => this.chapter.begin() });
 
     addEventListener("resize", () => this.resize());
     this.resize();
@@ -176,6 +201,8 @@ export class Game {
       turn: 0,
       prevAction: false,
       prevAbility: false,
+      prevJump: false,
+      blinkT: 0,
     };
     view.root.position.copy(feet);
     view.root.rotation.y = t.motion.facing;
@@ -245,6 +272,11 @@ export class Game {
     for (let i = 0; i < n; i++) this.update(1 / 30);
   }
 
+  /** Skip whatever cutscene is playing (tests). */
+  skipCinema() {
+    for (let i = 0; i < 100 && this.cinema.playing; i++) this.cinema.update(99);
+  }
+
   /** A peek at the chapter, for tests. */
   debugState() {
     return this.chapter.debugState();
@@ -257,6 +289,13 @@ export class Game {
     for (const t of this.travellers) {
       const o = this.override[t.hero];
       t.input = o ? { x: 0, y: 0, jump: false, action: false, ability: false, ...o } : this.hooks.input(t.hero);
+      if (this.cinema.playing) {
+        // during a cutscene the pads only skip it
+        if (t.input.jump && !t.prevJump) this.cinema.skip();
+        t.prevJump = t.input.jump;
+        t.input = { x: 0, y: 0, jump: false, action: false, ability: false };
+        t.invuln = Math.max(t.invuln, 0.5);
+      } else t.prevJump = t.input.jump;
       t.pressedAction = t.input.action && !t.prevAction;
       t.pressedAbility = t.input.ability && !t.prevAbility;
       t.prevAction = t.input.action;
@@ -264,6 +303,7 @@ export class Game {
       t.poseT += dt;
       t.poseLeft = Math.max(0, t.poseLeft - dt);
       t.invuln = Math.max(0, t.invuln - dt);
+      t.blinkT = Math.max(0, t.blinkT - dt);
     }
 
     this.acc += dt;
@@ -275,6 +315,7 @@ export class Game {
     }
     if (steps === MAX_STEPS) this.acc = 0;
 
+    this.cinema.update(dt);
     this.chapter.frame(dt);
 
     for (const t of this.travellers) {
@@ -304,11 +345,12 @@ export class Game {
         pose: t.pose,
         poseT: t.poseT,
         idleT: t.idleT,
-        hurtFlash: t.invuln > 0,
+        hurtFlash: t.blinkT > 0,
       });
       if (footstep && speed > 0.6) this.fx.dust(t.feet.clone().add(new THREE.Vector3(0, 0.05, 0)), 1);
       this.placeCamera(t, dt);
       this.hud.setHearts(t.hero, t.hearts, MAX_HEARTS);
+      this.updateMarker(t);
     }
 
     const mid = this.travellers[0].feet.clone().lerp(this.travellers[1].feet, 0.5);
@@ -353,10 +395,23 @@ export class Game {
     this.physics.step(dt);
   }
 
+  /** project the chapter's world marker (e.g. "hold to hack") into this player's half */
+  private updateMarker(t: Traveller) {
+    const m = this.cinema.playing ? null : this.chapter.marker(t.hero);
+    if (!m) return this.hud.setMarker(t.hero, null);
+    const v = this.tmpV.copy(m.pos).project(t.camera);
+    if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) return this.hud.setMarker(t.hero, null);
+    const w = this.container.clientWidth / 2;
+    const h = this.container.clientHeight;
+    this.hud.setMarker(t.hero, { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, kind: m.kind, progress: m.progress });
+  }
+
   private hurt(t: Traveller, from: THREE.Vector3) {
     if (t.invuln > 0) return;
+    this.hud.hurt(t.hero);
     t.hearts -= 1;
     t.invuln = 1.5;
+    t.blinkT = 1.5;
     t.pose = "hurt";
     t.poseT = 0;
     t.poseLeft = 0.45;
@@ -445,11 +500,18 @@ export class Game {
       t.camera.updateProjectionMatrix();
     }
     this.fx.setViewportHeight(h * this.renderer.getPixelRatio());
+    this.cinema.resize(w, h);
   }
 
   private render() {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
+    if (this.cinema.playing) {
+      this.renderer.setViewport(0, 0, w, h);
+      this.renderer.setScissor(0, 0, w, h);
+      this.renderer.render(this.scene, this.cinema.camera);
+      return;
+    }
     const half = Math.floor(w / 2);
     for (const t of this.travellers) {
       const x = t.hero === 0 ? 0 : w - half;
