@@ -74,28 +74,62 @@ function backpack(color: string): THREE.Group {
   return g;
 }
 
-function laptop(): THREE.Group {
+function codeTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 160;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** Scroll some fake code on a canvas: the hologram over Luca's phone. */
+function drawCode(t: THREE.CanvasTexture, time: number) {
+  const c = t.image as HTMLCanvasElement;
+  const g = c.getContext("2d")!;
+  g.clearRect(0, 0, c.width, c.height);
+  g.fillStyle = "rgba(63,212,160,0.18)";
+  g.fillRect(0, 0, c.width, c.height);
+  g.font = "bold 13px monospace";
+  const words = ["sudo", "0xF3", "ssh", "ping", "ice:off", "<3", "nmap", "git push", "unlock()", "if(love)"];
+  for (let i = 0; i < 10; i++) {
+    const k = Math.floor(time * 8) + i;
+    g.fillStyle = i === 9 ? "#ffffff" : "rgba(160,255,220,0.9)";
+    g.fillText(`${">"} ${words[(k * 7) % words.length]} ${((k * 37) % 97).toString(16)}`, 8, 18 + i * 15);
+  }
+  g.strokeStyle = "#3fd4a0";
+  g.lineWidth = 3;
+  g.strokeRect(2, 2, c.width - 4, c.height - 4);
+  t.needsUpdate = true;
+}
+
+/** Luca's super phone: chunky case, antenna, a glowing screen and a hologram above it. */
+function superPhone(): { g: THREE.Group; screen: THREE.Mesh; holo: THREE.Mesh; tex: THREE.CanvasTexture } {
   const g = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.46), toon("#c9ccd2"));
-  g.add(base);
-  const lid = new THREE.Group();
-  lid.position.set(-0.17, 0.015, 0);
-  const shell = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.32, 0.46), toon("#c9ccd2"));
-  shell.position.set(0, 0.16, 0);
-  lid.add(shell);
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28), new THREE.MeshBasicMaterial({ color: "#3fd4a0" }));
-  screen.position.set(0.012, 0.16, 0);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.38, 0.22), toon("#2b2f3a"));
+  g.add(body);
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.4, 0.24), toon("#3f8cff"));
+  bumper.position.x = -0.01;
+  g.add(bumper);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.32), new THREE.MeshBasicMaterial({ color: "#3fd4a0" }));
+  screen.position.x = 0.027;
   screen.rotation.y = Math.PI / 2;
-  screen.name = "screen";
-  lid.add(screen);
-  lid.rotation.z = -0.35;
-  g.add(lid);
-  // a tiny sticker of a heart, obviously
-  const sticker = new THREE.Mesh(new THREE.CircleGeometry(0.035, 10), toon("#e0567f"));
-  sticker.position.set(-0.012, 0.18, 0);
-  sticker.rotation.y = -Math.PI / 2;
-  lid.add(sticker);
-  return g;
+  g.add(screen);
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 6), toon("#c9ccd2"));
+  antenna.position.set(0, 0.26, 0.08);
+  g.add(antenna);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), new THREE.MeshBasicMaterial({ color: "#ff4a6a" }));
+  tip.position.set(0, 0.34, 0.08);
+  g.add(tip);
+  const tex = codeTexture();
+  const holo = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.42, 0.52),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  holo.position.set(0.12, 0.5, 0);
+  holo.rotation.y = Math.PI / 2;
+  g.add(holo);
+  return { g, screen, holo, tex };
 }
 
 function camera(): THREE.Group {
@@ -172,8 +206,10 @@ export function buildHero(look: Look, kind: "luca" | "nicole" | "plain" = "plain
   const handR = new THREE.Group();
   handR.position.set(0.38, -0.16, -0.06);
   d.armR.add(handR);
-  const lap = laptop();
-  lap.position.set(0.5, 0.46, 0);
+  const phone = superPhone();
+  const lap = phone.g;
+  lap.position.set(0.46, 0.5, 0);
+  lap.rotation.z = 0.75; // screen tilted up towards the face
   lap.visible = false;
   const cam = camera();
   cam.name = "cameraProp";
@@ -210,7 +246,7 @@ export function buildHero(look: Look, kind: "luca" | "nicole" | "plain" = "plain
       squash = Math.min(1, Math.max(squash, strength));
     },
     propPoint(out) {
-      if (lap.visible) return (lap.getObjectByName("screen") as THREE.Object3D).getWorldPosition(out);
+      if (lap.visible) return phone.holo.getWorldPosition(out);
       if (flag.visible) return flag.localToWorld(out.set(0, 1.22, 0));
       if (cam.visible) return cam.localToWorld(out.set(0.2, 0, 0));
       if (umb.g.visible) return umb.g.localToWorld(out.set(0, 0.72, 0));
@@ -259,14 +295,17 @@ export function buildHero(look: Look, kind: "luca" | "nicole" | "plain" = "plain
 
       switch (s.pose) {
         case "hack": {
-          // laptop held in front, fingers flying
-          aL = -0.25 + Math.sin(time * 28) * 0.08;
-          aR = -0.25 + Math.sin(time * 31 + 1) * 0.08;
-          aLx = 0.25;
-          aRx = -0.25;
-          headX = -0.25;
-          const scr = lap.getObjectByName("screen") as THREE.Mesh;
-          (scr.material as THREE.MeshBasicMaterial).color.set(Math.sin(time * 18) > 0 ? "#3fd4a0" : "#2aa880");
+          // super phone held in both hands, thumbs flying, a hologram of code above it
+          aL = -0.15 + Math.sin(time * 28) * 0.06;
+          aR = -0.15 + Math.sin(time * 31 + 1) * 0.06;
+          aLx = 0.45;
+          aRx = -0.45;
+          headX = -0.3;
+          (phone.screen.material as THREE.MeshBasicMaterial).color.set(Math.sin(time * 18) > 0 ? "#3fd4a0" : "#2aa880");
+          const grow = Math.min(1, s.poseT * 4);
+          phone.holo.scale.set(1, grow, grow);
+          (phone.holo.material as THREE.MeshBasicMaterial).opacity = 0.6 + Math.sin(time * 30) * 0.15;
+          drawCode(phone.tex, time);
           break;
         }
         case "flag": {
