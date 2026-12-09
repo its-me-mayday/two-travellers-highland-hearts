@@ -1,0 +1,84 @@
+:root {
+  --night: #16212a;
+  --night-2: #1f2e38;
+  --night-3: #2b3d49;
+  --mist: #eef1ec;
+  --muted: #a3b4b8;
+  --heather: #b77cc4;
+  --moss: #7fae5a;
+  --gold: #e8b44a;
+  --tartan: #c8553d;
+  --luca: #3f8cff;
+  --nicole: #e0567f;
+  --display: "Fraunces Variable", "Georgia", serif;
+  --body: "Rubik Variable", "Rubik", system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--night);
+  color: var(--mist);
+  font-family: var(--body);
+  font-size: 18px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.btn {
+  font: 600 1rem/1 var(--body);
+  color: var(--night);
+  background: var(--mist);
+  border: 0;
+  border-radius: 999px;
+  padding: 0.85em 1.5em;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.2s ease;
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-big {
+  font-size: 1.25rem;
+  padding: 0.9em 2.2em;
+  background: var(--gold);
+}
+
+.btn:focus-visible,
+a:focus-visible,
+input:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
