@@ -24,6 +24,7 @@ import {
   PARK,
   PLAZA,
   STREET,
+  HEART_MOSAIC,
   PROPS,
   buildings,
   lamps,
@@ -112,6 +113,25 @@ function ground(b: Batcher, group: THREE.Group) {
   sq.position.set((PLAZA.x - F) / 2, 0.13, (PLAZA.z0 + PLAZA.z1) / 2);
   sq.receiveShadow = true;
   group.add(sq);
+
+  // the Heart of Midlothian, set in the cobbles of the square
+  const heart = new THREE.Shape();
+  heart.moveTo(0, -0.9);
+  heart.bezierCurveTo(-1.2, 0.0, -1.0, 0.85, -0.5, 0.85);
+  heart.bezierCurveTo(-0.2, 0.85, 0, 0.6, 0, 0.45);
+  heart.bezierCurveTo(0, 0.6, 0.2, 0.85, 0.5, 0.85);
+  heart.bezierCurveTo(1.0, 0.85, 1.2, 0.0, 0, -0.9);
+  const rim = new THREE.Mesh(new THREE.ShapeGeometry(heart, 16), mat("#e2d6bd"));
+  rim.rotation.x = -Math.PI / 2;
+  rim.scale.setScalar(1.15);
+  rim.position.set(HEART_MOSAIC.x, 0.134, HEART_MOSAIC.z);
+  rim.receiveShadow = true;
+  group.add(rim);
+  const inlay = new THREE.Mesh(new THREE.ShapeGeometry(heart, 16), texMat(cobblesTexture([0.6, 0.6]), "#b48a7a"));
+  inlay.rotation.x = -Math.PI / 2;
+  inlay.position.set(HEART_MOSAIC.x, 0.137, HEART_MOSAIC.z);
+  inlay.receiveShadow = true;
+  group.add(inlay);
 
   // esplanade gravel and the castle approach
   const grav = new THREE.Mesh(new THREE.PlaneGeometry(ESPLANADE.half * 2, ESPLANADE.z0 - ESPLANADE.z1), texMat(gravelTexture([6, 5])));

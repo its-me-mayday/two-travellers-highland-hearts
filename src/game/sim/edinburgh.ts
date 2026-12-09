@@ -45,7 +45,7 @@ export const SPOTS = {
     [-1.4, 0, 14],
     [1.4, 0, 14],
   ] as [[number, number, number], [number, number, number]],
-  hamish: [5.5, 0, 9] as [number, number, number],
+  ciuffo: [5.5, 0, 9] as [number, number, number],
   gate: { z: -22 },
   /** Luca's first hack: the box that opens the frozen gate */
   gateBox: [5.1, 0, -19] as [number, number, number],
@@ -94,51 +94,59 @@ export const SPOTS = {
 export type Zone = "gate" | "midges" | "sheep" | "castle";
 
 /**
- * Easter eggs: postcards from the real road trip (29 Aug – 7 Sep 2026),
- * hidden around Edinburgh, one per stop. [x, z], title, text.
+ * Collectibles: postcards hidden around the city, each one about the place
+ * where you find it. [x, z], title, text.
  */
 export const POSTCARDS: { at: [number, number]; title: string; text: string }[] = [
   {
     at: [-12, 9.5],
-    title: "Edimburgo, 29 agosto",
-    text: "Si ritira l'auto all'aeroporto. Guida a sinistra, rotonde al contrario: non impazzire.",
+    title: "Arthur's Seat",
+    text: "La collina dietro il parco è un vulcano spento da circa 350 milioni di anni. Dalla cima si vede tutta Edimburgo e il mare.",
+  },
+  {
+    at: [-4, 24.5],
+    title: "Holyroodhouse",
+    text: "Il palazzo in fondo al parco è la residenza ufficiale del re in Scozia. Accanto ci sono le rovine di un'abbazia del XII secolo.",
   },
   {
     at: [5.2, -5.6],
-    title: "Pitlochry",
-    text: "Prima tappa verso nord. Le Highlands cominciano qui.",
+    title: "Il Royal Mile",
+    text: "Dal palazzo al castello è lungo circa un miglio scozzese: un po' più del miglio inglese, quasi 1,8 km.",
   },
   {
     at: [-5.2, -25.4],
-    title: "Aberdeen",
-    text: "La città di granito sul mare del Nord.",
+    title: "Il Saltire",
+    text: "La croce bianca su fondo blu è una delle bandiere più antiche ancora in uso. La leggenda la fa risalire a una battaglia del IX secolo.",
   },
   {
-    at: [-14, -63],
-    title: "Inverness e Loch Ness",
-    text: "Due notti, un giro sul lago, il castello di Urquhart. Nessie? Timida.",
+    at: [-11.5, -50.5],
+    title: "Il Cuore di Midlothian",
+    text: "Quel cuore nel selciato segna dove sorgeva una vecchia prigione. Gli abitanti ci sputano sopra: dicono porti fortuna.",
   },
   {
     at: [5.3, -59.6],
-    title: "Isola di Skye",
-    text: "Base ad Armadale. Al Co-op, l'unico whisky davvero dell'isola: Talisker.",
+    title: "Whisky",
+    text: "Per chiamarsi Scotch, un whisky deve invecchiare almeno tre anni in botti di rovere, in Scozia.",
   },
   {
-    at: [-3, -88],
-    title: "Ardnamurchan",
-    text: "Il distributore di Kilchoan ha chiuso a ottobre 2025. Il pieno si fa a Mallaig, e chi l'aveva segnato sulla mappa aveva ragione.",
+    at: [-3, -95],
+    title: "La spianata",
+    text: "Ogni agosto qui si tiene il Tattoo: cornamuse, tamburi e bande militari da tutto il mondo, davanti al castello.",
   },
   {
-    at: [12.2, -106],
-    title: "Tobermory, isola di Mull",
-    text: "Le case colorate sul porto. Al posto di Fort William, e ne è valsa la pena.",
+    at: [11.4, -97.5],
+    title: "Il cannone dell'una",
+    text: "Dal castello, ogni giorno tranne la domenica, alle 13 in punto spara un colpo di cannone. Serviva alle navi per regolare gli orologi.",
   },
   {
     at: [4.6, -121.5],
-    title: "Stirling, 7 settembre",
-    text: "Ultimo castello, poi di nuovo Edimburgo. Fine del viaggio, inizio del gioco.",
+    title: "Castle Rock",
+    text: "Il castello sta sopra il camino di un antico vulcano. È uno dei luoghi più assediati della storia britannica.",
   },
 ];
+
+/** The heart-shaped mosaic in the cobbles of Parliament Square. */
+export const HEART_MOSAIC = { x: -10, z: -52 } as const;
 
 /** The road-trip hire car, parked by the palace. */
 export const HIRE_CAR = { x: 13, z: 21, yaw: 0.4 } as const;
@@ -312,11 +320,11 @@ export const EDINBURGH: Level = {
 export type Stage = "intro" | "gate" | "midges" | "sheep" | "scale" | "bridge" | "done";
 
 export const OBJECTIVES: Record<Stage, string> = {
-  intro: "Risalite il Royal Mile",
-  gate: "Aprite il cancello: Nicole allontana i turisti, Luca hackera la centralina",
-  midges: "Scacciate i moscerini (Azione)",
-  sheep: "Calmate le pecore congelate (Azione)",
-  scale: "Portate tre pecore sulla pesa del bestiame (Nicole: bandierina)",
-  bridge: "Luca: hackerate l'argano del ponte levatoio",
-  done: "Il castello vi aspetta",
+  intro: "Risalite il Royal Mile fino al castello",
+  gate: "Superate il cancello congelato",
+  midges: "Liberatevi dei moscerini",
+  sheep: "Aiutate le pecore congelate",
+  scale: "Abbassate il ponte levatoio",
+  bridge: "Abbassate il ponte levatoio",
+  done: "Entrate nel castello",
 };
