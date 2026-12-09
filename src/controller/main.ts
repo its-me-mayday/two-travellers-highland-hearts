@@ -11,6 +11,7 @@ import {
   isHero,
   isValidCode,
   normalizeCode,
+  stickCurve,
   stickFromDrag,
   type HeroIndex,
   type Phase,
@@ -27,8 +28,9 @@ const SEND_EVERY_MS = 33; // ~30 Hz
 const KEEPALIVE_MS = 250;
 const PING_EVERY_MS = 1000;
 const LOST_AFTER_MS = 4000;
-/** a full-speed camera turn needs this many px of drag per frame-ish */
-const LOOK_PX = 9;
+/** a touch on the look zone shorter and smaller than this is a tap */
+const TAP_MS = 220;
+const TAP_PX = 12;
 
 // ---------------------------------------------------------------- state
 
@@ -42,7 +44,11 @@ const state = {
   present: [false, false] as [boolean, boolean],
   x: 0,
   y: 0,
-  cam: 0,
+  /** look drag not yet sent, radians */
+  lookX: 0,
+  lookY: 0,
+  /** recenter taps, wraps at 256 */
+  taps: 0,
   jump: false,
   action: false,
   ability: false,
@@ -197,6 +203,8 @@ function onMessage(msg: ToController) {
     case "welcome":
       state.joined = true;
       state.hero = msg.hero;
+      state.taps = 0; // the screen starts counting again for this connection
+      state.lookX = state.lookY = 0;
       sessionStorage.setItem(tokenKey(state.code, msg.hero), msg.token);
       document.body.dataset.hero = String(msg.hero);
       $("#me").textContent = HEROES[msg.hero].name;
@@ -318,7 +326,8 @@ function setupStick() {
       dx = e.clientX - ox;
       dy = e.clientY - oy;
     }
-    const s = stickFromDrag(dx, dy, R);
+    const raw = stickFromDrag(dx, dy, R);
+    const s = stickCurve(raw.x, raw.y);
     state.x = s.x;
     state.y = s.y;
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
@@ -327,38 +336,54 @@ function setupStick() {
   zone.addEventListener("pointercancel", (e) => e.pointerId === id && release());
 }
 
-/** Drag on the right half to turn the camera. */
+/**
+ * Right half: drag to look around (the camera follows the finger, like a
+ * touchpad), tap to put the camera back behind you. Left alone, the screen
+ * brings the camera back behind on its own after a moment.
+ */
 function setupLook() {
   const zone = $("#look-zone");
   let id: number | null = null;
   let lastX = 0;
-  let lastT = 0;
+  let lastY = 0;
+  let downX = 0;
+  let downY = 0;
+  let downT = 0;
   zone.addEventListener("pointerdown", (e) => {
     if (id !== null) return;
     id = e.pointerId;
     zone.setPointerCapture(e.pointerId);
-    lastX = e.clientX;
-    lastT = performance.now();
+    lastX = downX = e.clientX;
+    lastY = downY = e.clientY;
+    downT = performance.now();
+    zone.classList.add("is-active");
   });
   zone.addEventListener("pointermove", (e) => {
     if (e.pointerId !== id) return;
-    const now = performance.now();
-    const frames = Math.max(1, (now - lastT) / 16.7);
-    state.cam = clamp((e.clientX - lastX) / LOOK_PX / frames, -1, 1);
+    // a drag across the whole zone turns about half a circle
+    const yawPerPx = (Math.PI * 1.1) / Math.max(200, zone.clientWidth);
+    const pitchPerPx = 1.1 / Math.max(150, zone.clientHeight);
+    state.lookX += (e.clientX - lastX) * yawPerPx;
+    state.lookY += (e.clientY - lastY) * pitchPerPx;
     lastX = e.clientX;
-    lastT = now;
+    lastY = e.clientY;
   });
   const end = (e: PointerEvent) => {
     if (e.pointerId !== id) return;
     id = null;
-    state.cam = 0;
+    zone.classList.remove("is-active");
+    const quick = performance.now() - downT < TAP_MS;
+    const still = Math.hypot(e.clientX - downX, e.clientY - downY) < TAP_PX;
+    if (e.type === "pointerup" && quick && still) {
+      state.taps = (state.taps + 1) % 256;
+      vibrate(12);
+      zone.classList.remove("tapped");
+      void zone.offsetWidth; // restart the ripple
+      zone.classList.add("tapped");
+    }
   };
   zone.addEventListener("pointerup", end);
   zone.addEventListener("pointercancel", end);
-  // a finger resting still should not keep turning
-  window.setInterval(() => {
-    if (id !== null && performance.now() - lastT > 80) state.cam = 0;
-  }, 50);
 }
 
 function setupButton(el: HTMLElement, key: "jump" | "action" | "ability", buzz: number) {
@@ -386,19 +411,26 @@ function startLoops() {
   window.setInterval(() => {
     if (!state.conn || !state.joined) return;
     const r = (v: number) => Math.round(v * 100) / 100;
-    const msg: ToScreen = {
-      t: "input",
+    const r3 = (v: number) => Math.round(v * 1000) / 1000;
+    const msg = {
+      t: "input" as const,
       x: r(state.x),
       y: r(state.y),
-      c: r(state.cam),
-      j: state.jump ? 1 : 0,
-      a: state.action ? 1 : 0,
-      k: state.ability ? 1 : 0,
-    };
-    const key = `${msg.x}|${msg.y}|${msg.c}|${msg.j}|${msg.a}|${msg.k}`;
+      lx: r3(state.lookX),
+      ly: r3(state.lookY),
+      r: state.taps,
+      j: (state.jump ? 1 : 0) as 0 | 1,
+      a: (state.action ? 1 : 0) as 0 | 1,
+      k: (state.ability ? 1 : 0) as 0 | 1,
+    } satisfies ToScreen;
+    const key = `${msg.x}|${msg.y}|${msg.r}|${msg.j}|${msg.a}|${msg.k}`;
+    const looking = msg.lx !== 0 || msg.ly !== 0;
     const now = performance.now();
-    if (key !== last || now - lastSent > KEEPALIVE_MS) {
+    if (looking || key !== last || now - lastSent > KEEPALIVE_MS) {
       send(msg);
+      // look deltas add up on the screen: only drop what was actually sent
+      state.lookX -= msg.lx;
+      state.lookY -= msg.ly;
       last = key;
       lastSent = now;
     }

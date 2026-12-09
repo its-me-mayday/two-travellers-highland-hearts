@@ -236,6 +236,38 @@
 .look-zone {
   grid-area: look;
   border-left: 1px dashed var(--night-3);
+  overflow: hidden;
+  transition: background-color 0.2s ease;
+}
+
+.look-zone.is-active {
+  background: color-mix(in srgb, var(--c) 6%, transparent);
+}
+
+/* tap feedback: a ring that says "camera back behind you" */
+.look-zone.tapped::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  width: 6rem;
+  height: 6rem;
+  margin: -3rem 0 0 -3rem;
+  border-radius: 50%;
+  border: 3px solid var(--c);
+  animation: ripple 0.45s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes ripple {
+  from {
+    transform: scale(0.4);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
 }
 
 .zone-help {
