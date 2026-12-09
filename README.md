@@ -39,14 +39,31 @@ npm run build
   (Luca: WASD, Q/E/Z/X look, C camera behind, Space jump, F action, R ability;
   Nicole: IJKL, U/O/N/M look, B camera behind, Enter jump, H action, Y ability).
 
+## Chapter 1: Edinburgh
+
+Up the Royal Mile from Holyrood Park to the Castle:
+
+- **The frozen gate:** a crowd of tourists blocks the control box. Nicole raises
+  her guide flag (hold *Ability*) and leads them away; Luca hacks the box
+  (hold *Ability* next to it).
+- **Midges:** swat the swarms with Luca's camera flash or Nicole's umbrella (*Action*).
+- **Frozen sheep** in Parliament Square charge at you: a couple of hits and they're
+  soft again, and they'll follow Nicole's flag.
+- **The livestock scale** on the Esplanade needs three sheep to break the ice on the
+  drawbridge winch. Then Luca hacks it, the bridge comes down, and the Cailleach
+  shows up to complain.
+
+Three hearts each; run out and you're back at the last checkpoint. Hamish the
+Highland cow comments on everything.
+
 ## Roadmap
 
 1. ✅ Platform: room, QR, phone controllers (network layer from Love Racing)
-2. ✅ Two travellers walking and jumping in split-screen (test meadow in Holyrood Park)
-3. Chapter 1, Edinburgh: hack and guide flag, first co-op puzzle, midges and sheep, first boss, Hamish
-4. Bond meter and couple combos, checkpoints and saves, first Highland Games mini-game
+2. ✅ Two travellers in split-screen, third-person camera, look-around
+3. ✅ Chapter 1, Edinburgh: hack and guide flag, crowd puzzle, midges, sheep, scale and drawbridge, Hamish
+4. Bond meter and couple combos, Highland Games mini-games, saves, a proper boss fight
 5. Chapters 2–7: Pitlochry, Aberdeen, Loch Ness, Skye, Mull, Stirling
-6. Music, animations, ending
+6. Music, sound, ending
 
 ## Credits
 
