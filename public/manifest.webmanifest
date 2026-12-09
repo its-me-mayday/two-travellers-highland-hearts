@@ -1,0 +1,11 @@
+{
+  "name": "Two Travellers · Controller",
+  "short_name": "Two Travellers",
+  "start_url": "./play.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#16212a",
+  "theme_color": "#16212a",
+  "icons": [{ "src": "./favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
