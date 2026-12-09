@@ -4,7 +4,8 @@
 // Edinburgh): enough ground, rocks, steps and jumps to feel the controls.
 // It will be replaced by the real chapter 1 built with the Kenney kits.
 
-export type Material = "grass" | "rock" | "stone" | "wood" | "path";
+/** "invisible": collider only, the chapter draws its own meshes */
+export type Material = "grass" | "rock" | "stone" | "wood" | "path" | "invisible";
 
 export interface Block {
   /** centre, metres */
@@ -14,6 +15,8 @@ export interface Block {
   /** rotation around x / y / z, radians (ramps tilt around x or z) */
   r?: [number, number, number];
   m: Material;
+  /** false: an invisible boundary the camera may look through */
+  cam?: boolean;
 }
 
 export type Decor =

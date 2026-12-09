@@ -18,6 +18,8 @@ export function initPhysics(): Promise<void> {
 }
 
 export interface Body {
+  /** height from the feet to the capsule centre */
+  foot: number;
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
   controller: RAPIER.KinematicCharacterController;
@@ -41,6 +43,9 @@ export class Physics {
     for (const b of [...level.blocks, ...decorColliders(level)]) this.addBlock(b);
   }
 
+  /** colliders the camera looks through (invisible boundaries) */
+  private seeThrough = new Set<number>();
+
   private addBlock(b: Block) {
     const desc = RAPIER.ColliderDesc.cuboid(b.s[0] / 2, b.s[1] / 2, b.s[2] / 2).setTranslation(...b.p);
     if (b.r) {
@@ -48,22 +53,43 @@ export class Physics {
       desc.setRotation({ x: quat.x, y: quat.y, z: quat.z, w: quat.w });
     }
     desc.setFriction(0.8);
-    this.world.createCollider(desc);
+    const c = this.world.createCollider(desc);
+    if (b.cam === false) this.seeThrough.add(c.handle);
   }
 
-  addTraveller(feet: [number, number, number]): Body {
+  /** A collider that can come and go (gates, the drawbridge deck). */
+  addDynamicBlock(b: Block): RAPIER.Collider {
+    const desc = RAPIER.ColliderDesc.cuboid(b.s[0] / 2, b.s[1] / 2, b.s[2] / 2).setTranslation(...b.p);
+    if (b.r) {
+      quat.setFromEuler(euler.set(b.r[0], b.r[1], b.r[2]));
+      desc.setRotation({ x: quat.x, y: quat.y, z: quat.z, w: quat.w });
+    }
+    return this.world.createCollider(desc);
+  }
+
+  removeCollider(c: RAPIER.Collider) {
+    this.world.removeCollider(c, true);
+  }
+
+  /**
+   * A walking capsule (travellers, and smaller ones for tourists and sheep).
+   * `feet` is where the bottom of the capsule starts.
+   */
+  addTraveller(feet: [number, number, number], size: { half: number; radius: number } = CAPSULE): Body {
+    const foot = size.half + size.radius;
     const body = this.world.createRigidBody(
-      RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(feet[0], feet[1] + FOOT, feet[2]),
+      RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(feet[0], feet[1] + foot, feet[2]),
     );
-    const collider = this.world.createCollider(RAPIER.ColliderDesc.capsule(CAPSULE.half, CAPSULE.radius), body);
+    const collider = this.world.createCollider(RAPIER.ColliderDesc.capsule(size.half, size.radius), body);
+
     const controller = this.world.createCharacterController(0.02);
     controller.setUp({ x: 0, y: 1, z: 0 });
-    controller.enableAutostep(0.4, 0.25, true);
+    controller.enableAutostep(0.4, 0.25, false);
     controller.enableSnapToGround(0.3);
     controller.setMaxSlopeClimbAngle((50 * Math.PI) / 180);
     controller.setMinSlopeSlideAngle((55 * Math.PI) / 180);
     controller.setSlideEnabled(true);
-    return { body, collider, controller };
+    return { foot, body, collider, controller };
   }
 
   /** Try to move by `want`; walls, steps and slopes are resolved by Rapier. */
@@ -92,13 +118,13 @@ export class Physics {
     return {
       moved: { x: m.x, y: m.y, z: m.z },
       grounded,
-      feet: new THREE.Vector3(next.x, next.y - FOOT, next.z),
+      feet: new THREE.Vector3(next.x, next.y - t.foot, next.z),
     };
   }
 
   teleport(t: Body, feet: THREE.Vector3) {
-    t.body.setTranslation({ x: feet.x, y: feet.y + FOOT, z: feet.z }, true);
-    t.body.setNextKinematicTranslation({ x: feet.x, y: feet.y + FOOT, z: feet.z });
+    t.body.setTranslation({ x: feet.x, y: feet.y + t.foot, z: feet.z }, true);
+    t.body.setNextKinematicTranslation({ x: feet.x, y: feet.y + t.foot, z: feet.z });
   }
 
   /**
@@ -107,7 +133,7 @@ export class Physics {
    */
   rayToLevel(from: THREE.Vector3, dir: THREE.Vector3, max: number): number {
     const ray = new RAPIER.Ray({ x: from.x, y: from.y, z: from.z }, { x: dir.x, y: dir.y, z: dir.z });
-    const hit = this.world.castRay(ray, max, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
+    const hit = this.world.castRay(ray, max, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null && !this.seeThrough.has(c.handle));
     return hit ? hit.timeOfImpact : max;
   }
 
