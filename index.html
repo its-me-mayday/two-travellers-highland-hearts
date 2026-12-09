@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#16212a" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <title>Two Travellers: Highland Hearts</title>
+  </head>
+  <body class="screen">
+    <main id="lobby" class="lobby">
+      <header class="brand">
+        <h1 class="brand-title">Two Travellers</h1>
+        <p class="brand-sub">
+          <span>Highland</span>
+          <svg class="brand-heart" viewBox="0 0 40 36" aria-hidden="true"><path d="M20 35 3 18A9.5 9.5 0 0 1 20 6a9.5 9.5 0 0 1 17 12Z" /></svg>
+          <span>Hearts</span>
+        </p>
+      </header>
+
+      <section class="join" aria-labelledby="join-title">
+        <h2 id="join-title" class="join-title">Inquadrate il QR, ognuno col suo telefono</h2>
+        <div id="qr" class="qr" role="img" aria-label="Codice QR per entrare nella stanza"></div>
+        <div id="code" class="code" aria-live="polite"></div>
+        <p class="join-alt">oppure aprite <a id="link" class="link" target="_blank" rel="noopener"></a> e inserite il codice</p>
+      </section>
+
+      <section class="party" aria-label="I viaggiatori">
+        <article class="hero-card" data-hero="0">
+          <div class="hero-badge" aria-hidden="true">L</div>
+          <div class="hero-text">
+            <h3 class="hero-name">Luca</h3>
+            <p class="hero-role">L'ingegnere informatico</p>
+            <p class="hero-status"><span class="dot"></span><span class="status-text">In attesa del telefono</span></p>
+          </div>
+        </article>
+        <article class="hero-card" data-hero="1">
+          <div class="hero-badge" aria-hidden="true">N</div>
+          <div class="hero-text">
+            <h3 class="hero-name">Nicole</h3>
+            <p class="hero-role">L'agente di viaggio</p>
+            <p class="hero-status"><span class="dot"></span><span class="status-text">In attesa del telefono</span></p>
+          </div>
+        </article>
+      </section>
+
+      <footer class="lobby-foot">
+        <button id="start" class="btn btn-big" type="button" disabled>Partiamo</button>
+        <p id="hint" class="hint" aria-live="polite">Apro la stanza…</p>
+        <p id="keys-help" class="keys-help" hidden>
+          Tastiera · Luca: WASD, Q/E visuale, Spazio salta · Nicole: IJKL, U/O visuale, Invio salta
+        </p>
+      </footer>
+    </main>
+
+    <div id="game" class="game" hidden>
+      <div class="split-line" aria-hidden="true"></div>
+      <div class="tag tag-left" data-hero="0">Luca</div>
+      <div class="tag tag-right" data-hero="1">Nicole</div>
+      <div id="place" class="place" hidden>Holyrood Park · Edimburgo</div>
+      <div id="paused" class="paused" hidden>
+        <div class="paused-card">
+          <h2>In pausa</h2>
+          <p id="paused-msg"></p>
+        </div>
+      </div>
+    </div>
+
+    <div id="loading" class="loading" hidden>Preparo le Highlands…</div>
+
+    <div id="fatal" class="fatal" hidden>
+      <p id="fatal-msg"></p>
+      <button id="retry" class="btn" type="button">Riprova</button>
+    </div>
+
+    <script type="module" src="./src/screen/main.ts"></script>
+  </body>
+</html>

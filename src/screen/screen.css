@@ -1,0 +1,335 @@
+/* ---------------------------------------------------------------- lobby */
+
+.lobby {
+  min-height: 100%;
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.1fr);
+  grid-template-areas:
+    "brand brand"
+    "join party"
+    "foot foot";
+  gap: 2.2rem 4rem;
+  align-content: center;
+  padding: 3rem clamp(1.5rem, 6vw, 6rem);
+  /* misty hills at dusk */
+  background:
+    radial-gradient(120% 60% at 50% 115%, #2f4a3c 0 40%, transparent 41%),
+    radial-gradient(90% 50% at 15% 105%, #3a5a47 0 45%, transparent 46%),
+    radial-gradient(90% 50% at 90% 108%, #34513f 0 45%, transparent 46%),
+    radial-gradient(70% 45% at 50% 0%, #2d3f52 0%, transparent 70%),
+    var(--night);
+}
+
+.brand {
+  grid-area: brand;
+  text-align: center;
+}
+
+.brand-title {
+  margin: 0;
+  font: italic 700 clamp(3rem, 7vw, 5.5rem) / 1 var(--display);
+  letter-spacing: -0.01em;
+  font-variation-settings: "SOFT" 100, "WONK" 1;
+}
+
+.brand-sub {
+  margin: 0.4rem 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font: 600 1.05rem/1 var(--body);
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--heather);
+}
+
+.brand-heart {
+  width: 1.1rem;
+  fill: var(--tartan);
+}
+
+.join {
+  grid-area: join;
+  justify-self: end;
+  text-align: center;
+  max-width: 360px;
+}
+
+.join-title {
+  margin: 0 0 1rem;
+  font: 500 1.05rem/1.3 var(--body);
+  color: var(--muted);
+}
+
+.qr {
+  width: 220px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--mist);
+}
+
+.qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.code {
+  display: flex;
+  justify-content: center;
+  gap: 0.4rem;
+  margin: 1.1rem 0 0.6rem;
+}
+
+.code span {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3.6rem;
+  border-radius: 12px;
+  background: var(--night-2);
+  border: 1px solid var(--night-3);
+  font: 700 2rem/1 var(--display);
+}
+
+.join-alt {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.link {
+  color: var(--mist);
+}
+
+.party {
+  grid-area: party;
+  display: grid;
+  gap: 1rem;
+  align-content: center;
+  max-width: 460px;
+}
+
+.hero-card {
+  --c: var(--luca);
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  padding: 1.1rem 1.3rem;
+  border-radius: 20px;
+  background: var(--night-2);
+  border: 2px solid var(--night-3);
+  transition: border-color 0.3s ease, transform 0.3s ease;
+}
+
+.hero-card[data-hero="1"] {
+  --c: var(--nicole);
+}
+
+.hero-card.is-online {
+  border-color: var(--c);
+  transform: translateX(6px);
+}
+
+.hero-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 22%, transparent);
+  color: var(--c);
+  font: italic 700 2rem/1 var(--display);
+}
+
+.hero-name {
+  margin: 0;
+  font: 700 1.6rem/1.1 var(--display);
+}
+
+.hero-role {
+  margin: 0.1rem 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.hero-status {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--night-3);
+}
+
+.is-online .dot {
+  background: var(--moss);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--moss) 25%, transparent);
+}
+
+.is-offline .dot {
+  background: var(--gold);
+}
+
+.lobby-foot {
+  grid-area: foot;
+  text-align: center;
+}
+
+.hint {
+  margin: 0.9rem 0 0;
+  color: var(--muted);
+}
+
+.keys-help {
+  margin: 0.4rem 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+@media (max-width: 820px) {
+  .lobby {
+    grid-template-columns: 1fr;
+    grid-template-areas: "brand" "join" "party" "foot";
+  }
+  .join {
+    justify-self: center;
+  }
+  .party {
+    justify-self: center;
+    width: 100%;
+  }
+}
+
+/* ---------------------------------------------------------------- game */
+
+.game {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--night);
+}
+
+.game canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.split-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 4px;
+  transform: translateX(-50%);
+  background: var(--night);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
+  pointer-events: none;
+}
+
+.tag {
+  position: absolute;
+  top: 1rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  font: 700 1.05rem/1.2 var(--display);
+  color: #fff;
+  pointer-events: none;
+}
+
+.tag-left {
+  left: 1rem;
+  background: var(--luca);
+}
+
+.tag-right {
+  right: 1rem;
+  background: var(--nicole);
+}
+
+.tag.is-offline {
+  opacity: 0.45;
+}
+
+.place {
+  position: absolute;
+  left: 50%;
+  top: 1.4rem;
+  transform: translateX(-50%);
+  padding: 0.5rem 1.3rem;
+  border-radius: 999px;
+  background: rgb(22 33 42 / 0.75);
+  font: italic 600 1.15rem/1.2 var(--display);
+  letter-spacing: 0.02em;
+  animation: place-in 4.5s ease forwards;
+  pointer-events: none;
+}
+
+@keyframes place-in {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  12%,
+  80% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.paused {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(22 33 42 / 0.6);
+  backdrop-filter: blur(4px);
+}
+
+.paused-card {
+  text-align: center;
+  padding: 2rem 3rem;
+  border-radius: 24px;
+  background: var(--night-2);
+}
+
+.paused-card h2 {
+  margin: 0 0 0.4rem;
+  font: italic 700 2.2rem/1 var(--display);
+}
+
+.paused-card p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.loading,
+.fatal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 1rem;
+  text-align: center;
+  background: var(--night);
+  font: italic 600 1.4rem/1.3 var(--display);
+}
+
+.fatal p {
+  max-width: 34rem;
+  margin: 0;
+}
