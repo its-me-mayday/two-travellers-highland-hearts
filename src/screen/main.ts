@@ -98,10 +98,6 @@ function renderLobby(room: GameRoom) {
 
 function renderGame(room: GameRoom) {
   const present = room.present();
-  document.querySelectorAll<HTMLElement>(".tag").forEach((tag) => {
-    const hero = Number(tag.dataset.hero) as HeroIndex;
-    tag.classList.toggle("is-offline", !present[hero] && !room.keyboard);
-  });
   const paused = room.phase === "paused";
   $("#paused").hidden = !paused;
   if (paused) {
@@ -161,7 +157,6 @@ async function main() {
       return;
     }
     $("#loading").hidden = true;
-    $("#place").hidden = false;
     renderGame(room);
     game.start();
     // handy for debugging from the console

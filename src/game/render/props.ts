@@ -129,7 +129,7 @@ export function buildHackBox(): BoxView {
     root,
     set(progress, done, locked, t) {
       ice.visible = locked;
-      ringGroup.visible = progress > 0 && !done;
+      ringGroup.visible = false; // the HUD draws the progress ring over the box
       if (Math.abs(progress - shown) > 0.01) {
         ring.geometry.dispose();
         ring.geometry = new THREE.RingGeometry(0.32, 0.42, 40, 1, Math.PI / 2, -Math.max(0.001, progress) * Math.PI * 2);
