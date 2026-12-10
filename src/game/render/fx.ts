@@ -255,6 +255,12 @@ export class Fx {
     this.flashes.push({ light, age: 0 });
   }
 
+  /** a firework: a bright burst that falls and fades */
+  firework(at: THREE.Vector3, color: string) {
+    this.glow.emit({ at, spread: 6, color, size: 0.9, life: 1.4, gravity: 3, drag: 1.6, count: 40 });
+    this.glow.emit({ at, spread: 1, color: "#ffffff", size: 2.2, life: 0.25, count: 2 });
+  }
+
   midge(at: THREE.Vector3) {
     this.soft.emit({ at, spread: 0.6, color: "#2a2630", size: 0.06, life: 0.5, count: 1 });
   }

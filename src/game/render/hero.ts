@@ -12,7 +12,7 @@ const HIP = 0.5; // leg length in model units
 const THIGH = 0.24;
 const ARM_DOWN = -1.05; // arms hang by the sides
 
-export type Pose = "none" | "hack" | "flag" | "flash" | "umbrella" | "hurt" | "cheer";
+export type Pose = "none" | "hack" | "flag" | "flash" | "umbrella" | "hurt" | "cheer" | "hug" | "caber";
 
 export interface HeroState {
   /** 0..1 of top speed */
@@ -338,6 +338,27 @@ export function buildHero(look: Look, kind: "luca" | "nicole" | "plain" = "plain
           aL = 0.3;
           aR = 0.3;
           expr = "surprised";
+          break;
+        }
+        case "hug": {
+          // arms open towards each other, a little sway
+          aL = 0.3 + Math.sin(time * 3) * 0.05;
+          aR = 0.3 + Math.sin(time * 3) * 0.05;
+          aLx = 0.55;
+          aRx = -0.55;
+          d.torso.rotation.z = -0.15;
+          expr = "happy";
+          break;
+        }
+        case "caber": {
+          // the log held up over the shoulder, knees bent with the effort
+          aL = 1.7;
+          aR = 1.7;
+          aLx = 0.25;
+          aRx = -0.25;
+          expr = s.poseT < 99 ? "angry" : "normal";
+          legL.knee.rotation.z = -0.35;
+          legR.knee.rotation.z = -0.35;
           break;
         }
         case "cheer": {

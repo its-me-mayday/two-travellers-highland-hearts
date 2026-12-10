@@ -23,6 +23,28 @@ export const ESPLANADE = { z0: -92, z1: -112, half: 14 } as const;
 export const MOAT = { z0: -112, z1: -118, bridgeHalf: 2.2 } as const;
 export const GATEHOUSE = { z0: -118, z1: -124, half: 6 } as const;
 export const PARK = { z0: 26, z1: 2, half: 26 } as const;
+/** the gatehouse arch you walk through, and Crown Square behind it (the boss arena) */
+export const ARCH = { half: 2.2, z0: -124, z1: -127 } as const;
+export const COURTYARD = { z0: -127, z1: -153, half: 13 } as const;
+
+/** The boss fight in Crown Square. */
+export const ARENA = {
+  bossStart: [0, -140] as [number, number],
+  /** frozen standing stones that feed MacGelo's shield; Luca hacks them */
+  pylons: [
+    [-9, -136],
+    [9, -136],
+  ] as [number, number][],
+  /** the One O'Clock Gun, its hack box, and the lane it fires down */
+  cannon: { x: -11.4, z: -147 },
+  cannonBox: [-10.6, 0, -143.8] as [number, number, number],
+  lane: { z0: -146, z1: -148.2, x0: -9.5, x1: 12.5 },
+  /** where you stand when the fight starts, and the entrance trigger */
+  enter: -129,
+} as const;
+
+/** The caber toss of the Highland Games, in the park. */
+export const CABER = { x: 14, z: 4.5, r: 1.3, dir: -Math.PI / 2 } as const;
 
 export interface Building {
   side: -1 | 1;
@@ -285,7 +307,19 @@ export function edinburghBlocks(): Block[] {
   // castle front wall, with the gate passage open in the middle
   B.push(box(-ESPLANADE.half, -GATEHOUSE.half, -12, 18, GATEHOUSE.z1, MOAT.z0));
   B.push(box(GATEHOUSE.half, ESPLANADE.half, -12, 18, GATEHOUSE.z1, MOAT.z0));
-  B.push(box(-GATEHOUSE.half, GATEHOUSE.half, 0, 18, GATEHOUSE.z1 - 1, GATEHOUSE.z1)); // the gate itself (closed)
+  // the gatehouse, with its arch; the portcullis is a moving part (chapter logic)
+  B.push(box(-COURTYARD.half, -ARCH.half, 0, 18, ARCH.z1, ARCH.z0));
+  B.push(box(ARCH.half, COURTYARD.half, 0, 18, ARCH.z1, ARCH.z0));
+  B.push(box(-ARCH.half, ARCH.half, -1, 0, ARCH.z1, ARCH.z0)); // floor of the arch
+  // Crown Square: the floor and the castle buildings all round
+  B.push(box(-COURTYARD.half, COURTYARD.half, -1, 0, COURTYARD.z1, COURTYARD.z0));
+  B.push(box(-COURTYARD.half - 11, -COURTYARD.half, 0, 22, COURTYARD.z1 - 2, ARCH.z0));
+  B.push(box(COURTYARD.half, COURTYARD.half + 11, 0, 22, COURTYARD.z1 - 2, ARCH.z0));
+  B.push(box(-COURTYARD.half - 11, COURTYARD.half + 11, 0, 22, COURTYARD.z1 - 10, COURTYARD.z1));
+  for (const [x, z] of ARENA.pylons) B.push(box(x - 0.7, x + 0.7, 0, 3.4, z - 0.5, z + 0.5));
+  B.push(box(ARENA.cannon.x - 1.4, ARENA.cannon.x + 1.6, 0, 1.2, ARENA.cannon.z - 0.8, ARENA.cannon.z + 0.8));
+  // the caber field's rack of logs
+  B.push(box(CABER.x + 2.2, CABER.x + 3.0, 0, 1.2, CABER.z - 1.5, CABER.z + 1.5));
   // street furniture
   for (const [x, z] of lamps()) B.push(box(x - 0.15, x + 0.15, 0, 4, z - 0.15, z + 0.15, false)); // thin: the camera may pass
   const [px, pz] = PROPS.phoneBox;
@@ -317,7 +351,7 @@ export const EDINBURGH: Level = {
 };
 
 /** Which stage of the chapter we're in; drives objectives and dialogue. */
-export type Stage = "intro" | "gate" | "midges" | "sheep" | "scale" | "bridge" | "done";
+export type Stage = "intro" | "gate" | "midges" | "sheep" | "scale" | "bridge" | "done" | "boss" | "end";
 
 export const OBJECTIVES: Record<Stage, string> = {
   intro: "Risalite il Royal Mile fino al castello",
@@ -327,4 +361,6 @@ export const OBJECTIVES: Record<Stage, string> = {
   scale: "Abbassate il ponte levatoio",
   bridge: "Abbassate il ponte levatoio",
   done: "Entrate nel castello",
+  boss: "Sconfiggete MacGelo",
+  end: "Edimburgo è libera",
 };

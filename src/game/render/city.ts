@@ -18,6 +18,10 @@ import {
   windy,
 } from "./materials";
 import {
+  ARCH,
+  ARENA,
+  CABER,
+  COURTYARD,
   ESPLANADE,
   GATEHOUSE,
   MOAT,
@@ -339,57 +343,98 @@ function castle(b: Batcher, group: THREE.Group) {
     b.box(wall, Math.min(xa, xb), Math.max(xa, xb), -2, 11, GATEHOUSE.z1 - 2, zf);
     for (let x = Math.min(xa, xb) + 0.6; x < Math.max(xa, xb); x += 1.6) b.box(wall, x, x + 0.9, 11, 12.2, zf - 1, zf);
   }
-  // gatehouse: taller block with an arched gate and two niches
-  b.box(wall, -GATEHOUSE.half - 1, GATEHOUSE.half + 1, 0, 15, GATEHOUSE.z1 - 3, GATEHOUSE.z1 + 0.1);
-  for (let x = -GATEHOUSE.half - 0.6; x < GATEHOUSE.half + 1; x += 1.6) b.box(wall, x, x + 0.9, 15, 16.3, GATEHOUSE.z1 - 0.4, GATEHOUSE.z1 + 0.1);
+  // gatehouse: two towers of masonry with the arch between them, statues in niches
+  for (const side of [-1, 1]) {
+    const xa = side * ARCH.half;
+    const xb = side * (GATEHOUSE.half + 1);
+    b.box(wall, Math.min(xa, xb), Math.max(xa, xb), 0, 15, ARCH.z1, ARCH.z0 + 0.1);
+    b.box(dark, side * 3.6 - 0.7, side * 3.6 + 0.7, 2.2, 4.6, ARCH.z0 + 0.1, ARCH.z0 + 0.15);
+    b.box(mat("#8a8378"), side * 3.6 - 0.35, side * 3.6 + 0.35, 2.3, 4.3, ARCH.z0 + 0.15, ARCH.z0 + 0.65);
+  }
+  b.box(wall, -ARCH.half, ARCH.half, 5.9, 15, ARCH.z1, ARCH.z0 + 0.1);
+  // the round top of the arch, and its dark soffit
+  b.add(new THREE.CylinderGeometry(ARCH.half, ARCH.half, ARCH.z0 - ARCH.z1 + 0.2, 16, 1, true, -Math.PI / 2, Math.PI), mat("#5a554c"), [0, 4.2, (ARCH.z0 + ARCH.z1) / 2], [-Math.PI / 2, 0, 0], [1, 1, 0.8]);
+  for (const side of [-1, 1]) b.box(wall, side * ARCH.half, side * (ARCH.half + 0.5), 4.2, 5.9, ARCH.z1, ARCH.z0 + 0.1);
+  for (let x = -GATEHOUSE.half - 0.6; x < GATEHOUSE.half + 1; x += 1.6) b.box(wall, x, x + 0.9, 15, 16.3, ARCH.z0 - 0.4, ARCH.z0 + 0.1);
   // passage walls between the moat and the gate
   for (const side of [-1, 1]) b.box(wall, side * GATEHOUSE.half, side * (GATEHOUSE.half + 0.8), 0, 11, GATEHOUSE.z1, GATEHOUSE.z0);
-  // the gate: dark arch with a portcullis
-  const archZ = GATEHOUSE.z1 + 0.12;
-  b.box(mat("#2a2622"), -2.2, 2.2, 0, 4, archZ - 0.02, archZ);
-  b.add(new THREE.CircleGeometry(2.2, 16, 0, Math.PI), mat("#2a2622"), [0, 4, archZ]);
-  for (let x = -2; x <= 2; x += 0.5) b.box(mat("#3b3732"), x - 0.05, x + 0.05, 0.3, 5.8, archZ + 0.02, archZ + 0.1);
-  for (let y = 0.8; y < 5.8; y += 0.8) b.box(mat("#3b3732"), -2.1, 2.1, y - 0.05, y + 0.05, archZ + 0.02, archZ + 0.1);
-  for (const side of [-1, 1]) {
-    b.box(dark, side * 3.6 - 0.7, side * 3.6 + 0.7, 2.2, 4.6, archZ, archZ + 0.05);
-    b.box(mat("#8a8378"), side * 3.6 - 0.35, side * 3.6 + 0.35, 2.3, 4.3, archZ + 0.05, archZ + 0.55); // statues
-  }
 
-  // the rock and the buildings on it
+  // the rock the castle sits on, all round the outside
   const rock = mat("#6e6a63");
   const rockGeo = new THREE.IcosahedronGeometry(1, 1);
   const r = seeded(77);
-  for (let i = 0; i < 14; i++) {
-    const s: [number, number, number] = [16 + r() * 14, 14 + r() * 16, 12 + r() * 12];
-    b.add(rockGeo, rock, [(r() - 0.5) * 70, -6 + r() * 6, GATEHOUSE.z1 - 16 - r() * 40], [r(), r(), r()], s);
+  for (let i = 0; i < 16; i++) {
+    const side = i % 2 ? 1 : -1;
+    const s: [number, number, number] = [14 + r() * 12, 12 + r() * 14, 12 + r() * 12];
+    b.add(rockGeo, rock, [side * (30 + r() * 18), -6 + r() * 5, -115 - r() * 60], [r(), r(), r()], s);
   }
+  for (let i = 0; i < 6; i++) b.add(rockGeo, rock, [(r() - 0.5) * 60, -6, -172 - r() * 15], [r(), r(), r()], [20, 16, 14]);
+
+  // Crown Square: cobbles, and the castle buildings round it
+  const yard = new THREE.Mesh(new THREE.PlaneGeometry(COURTYARD.half * 2, COURTYARD.z0 - COURTYARD.z1), texMat(cobblesTexture([4, 4])));
+  yard.rotation.x = -Math.PI / 2;
+  yard.position.set(0, 0.003, (COURTYARD.z0 + COURTYARD.z1) / 2);
+  yard.receiveShadow = true;
+  group.add(yard);
+  b.box(mat("#6f675a"), -ARCH.half, ARCH.half, -0.4, 0, ARCH.z1, ARCH.z0);
   const keep = texMat(ashlarTexture([4, 3], "#b2a58f"));
-  const houses: [number, number, number, number, number][] = [
-    // x, z, w, d, h
-    [-14, -136, 18, 10, 14],
-    [10, -140, 14, 12, 16],
-    [-2, -153, 24, 12, 18],
-    [20, -158, 10, 10, 12],
-    [-24, -158, 12, 10, 11],
-  ];
-  for (const [x, z, w, d, h] of houses) {
-    b.box(keep, x - w / 2, x + w / 2, 4, 4 + h, z - d / 2, z + d / 2);
-    b.add(prism(d + 0.6, 4, w + 0.4), mat("#4d525b"), [x, 4 + h, z], [0, Math.PI / 2, 0]);
-    for (let wx = x - w / 2 + 1.5; wx < x + w / 2 - 1; wx += 2.4)
-      b.add(new THREE.PlaneGeometry(0.8, 1.4), mat("#3a4656"), [wx, 4 + h * 0.6, z + d / 2 + 0.02]);
+  const roof = mat("#4d525b");
+  const glass = mat("#3a4656");
+  const H = COURTYARD.half;
+  // west: the Royal Palace, with a square tower at the corner
+  b.box(keep, -H - 11, -H, 0, 13, COURTYARD.z1 - 2, COURTYARD.z0);
+  b.add(prism(11.6, 4, COURTYARD.z0 - COURTYARD.z1 + 2), roof, [-H - 5.5, 13, (COURTYARD.z0 + COURTYARD.z1 - 2) / 2]);
+  b.box(keep, -H - 3, -H + 1, 0, 19, COURTYARD.z0 - 5, COURTYARD.z0 - 1);
+  for (let x = -H - 2.6; x < -H + 0.8; x += 0.9) b.box(keep, x, x + 0.5, 19, 20, COURTYARD.z0 - 5, COURTYARD.z0 - 4.5);
+  // east: the barracks
+  b.box(keep, H, H + 11, 0, 11, COURTYARD.z1 - 2, COURTYARD.z0);
+  b.add(prism(11.6, 3.6, COURTYARD.z0 - COURTYARD.z1 + 2), roof, [H + 5.5, 11, (COURTYARD.z0 + COURTYARD.z1 - 2) / 2]);
+  // north: the Great Hall, with tall windows
+  b.box(keep, -H - 11, H + 11, 0, 12, COURTYARD.z1 - 10, COURTYARD.z1);
+  b.add(prism(10.6, 4.5, 2 * H + 22), roof, [0, 12, COURTYARD.z1 - 5], [0, Math.PI / 2, 0]);
+  for (let z = COURTYARD.z0 - 3; z > COURTYARD.z1 + 1; z -= 3) {
+    for (const side of [-1, 1]) {
+      const fx = side * (H - 0.02);
+      const rot: [number, number, number] = [0, side > 0 ? -Math.PI / 2 : Math.PI / 2, 0];
+      for (const y of [3, 7]) {
+        b.add(new THREE.PlaneGeometry(1, 1.8), glass, [fx, y, z], rot);
+        b.add(UNIT_BOX, mat("#d8cfbd"), [fx - side * 0.02, y - 1, z], [0, 0, 0], [0.12, 0.12, 1.3]);
+      }
+    }
   }
-  // half-moon battery
-  b.add(new THREE.CylinderGeometry(14, 15, 14, 24, 1, false, -Math.PI / 2, Math.PI), keep, [16, 4, -130]);
+  for (let x = -H + 2; x < H; x += 3.2) {
+    b.add(new THREE.PlaneGeometry(1.2, 4), glass, [x, 5, COURTYARD.z1 + 0.02]);
+    b.add(new THREE.CircleGeometry(0.6, 12, 0, Math.PI), glass, [x, 7, COURTYARD.z1 + 0.02]);
+  }
+  // the Great Hall door
+  b.box(mat("#4a2f1e"), -1.2, 1.2, 0, 3.2, COURTYARD.z1, COURTYARD.z1 + 0.1);
+
+  // the One O'Clock Gun on its carriage, pointing down the lane
+  const c = ARENA.cannon;
+  const iron = mat("#2c2e31");
+  b.add(new THREE.CylinderGeometry(0.28, 0.42, 3.2, 16), iron, [c.x + 0.6, 0.95, c.z], [0, 0, -Math.PI / 2]);
+  b.add(new THREE.SphereGeometry(0.45, 12, 10), iron, [c.x - 1.0, 0.95, c.z]);
+  b.box(mat("#6a4a2a"), c.x - 1.3, c.x + 1.2, 0.35, 0.75, c.z - 0.55, c.z + 0.55);
+  for (const dz of [-0.62, 0.62]) b.add(new THREE.CylinderGeometry(0.5, 0.5, 0.12, 14), mat("#6a4a2a"), [c.x - 0.2, 0.5, c.z + dz], [Math.PI / 2, 0, 0]);
+  // its firing lane, painted on the cobbles
+  const L = ARENA.lane;
+  for (let x = L.x0; x < L.x1; x += 1.2) {
+    b.box(mat("#c8303a"), x, x + 0.6, 0.004, 0.02, L.z1, L.z1 + 0.25);
+    b.box(mat("#c8303a"), x, x + 0.6, 0.004, 0.02, L.z0 - 0.25, L.z0);
+  }
+
+  // half-moon battery out to the east
+  b.add(new THREE.CylinderGeometry(14, 15, 14, 24, 1, false, -Math.PI / 2, Math.PI), keep, [32, 4, -128]);
   for (let i = 0; i <= 10; i++) {
     const a = -Math.PI / 2 + (i / 10) * Math.PI;
-    b.add(UNIT_BOX, keep, [16 + Math.sin(a) * 14.6, 11.6, -130 + Math.cos(a) * 14.6], [0, a, 0], [1.2, 1.2, 1]);
+    b.add(UNIT_BOX, keep, [32 + Math.sin(a) * 14.6, 11.6, -128 + Math.cos(a) * 14.6], [0, a, 0], [1.2, 1.2, 1]);
   }
-  // a round tower with a cone roof and the flag on top
-  b.add(new THREE.CylinderGeometry(3.4, 3.6, 22, 16), keep, [-6, 15, -146]);
-  b.add(new THREE.ConeGeometry(4, 6, 16), mat("#4d525b"), [-6, 29, -146]);
-  b.add(new THREE.CylinderGeometry(0.1, 0.1, 6, 6), mat("#e6e0d4"), [-6, 35, -146]);
+  // a round tower with a cone roof and the flag on top, over the corner of the square
+  b.add(new THREE.CylinderGeometry(3.4, 3.6, 26, 16), keep, [-H - 6, 13, COURTYARD.z1 - 6]);
+  b.add(new THREE.ConeGeometry(4, 6, 16), roof, [-H - 6, 29, COURTYARD.z1 - 6]);
+  b.add(new THREE.CylinderGeometry(0.1, 0.1, 6, 6), mat("#e6e0d4"), [-H - 6, 35, COURTYARD.z1 - 6]);
   const flag = new THREE.Mesh(flagGeometry(3.6, 2.4), SALTIRE());
-  flag.position.set(-6, 36.6, -146);
+  flag.position.set(-H - 6, 36.6, COURTYARD.z1 - 6);
   group.add(flag);
   // two round turrets either side of the gatehouse, with their own flags
   for (const side of [-1, 1]) {
@@ -570,6 +615,29 @@ function tree(b: Batcher, group: THREE.Group, x: number, z: number, h: number, r
   group.add(crown);
 }
 
+/** The Highland Games corner of the park: a throwing mark, a rack of cabers, a banner. */
+function caberField(b: Batcher, group: THREE.Group) {
+  const c = CABER;
+  // the throwing circle and distance marks along the lane (+z)
+  const ring = new THREE.Mesh(new THREE.RingGeometry(c.r - 0.12, c.r, 32), mat("#f4ecd8"));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(c.x, 0.02, c.z);
+  group.add(ring);
+  for (let d = 4; d <= 16; d += 2) {
+    b.box(mat(d % 4 ? "#e8e2d6" : "#f4ecd8"), c.x - 1.4, c.x + 1.4, 0.005, 0.025, c.z + d - 0.05, c.z + d + 0.05);
+  }
+  // rack with spare logs
+  b.box(mat("#6a4a2a"), c.x + 2.3, c.x + 2.9, 0, 1.1, c.z - 1.4, c.z - 1.2);
+  b.box(mat("#6a4a2a"), c.x + 2.3, c.x + 2.9, 0, 1.1, c.z + 1.2, c.z + 1.4);
+  for (let i = 0; i < 3; i++) b.add(new THREE.CylinderGeometry(0.13, 0.16, 3, 10), mat("#9a6b43"), [c.x + 2.6, 0.3 + i * 0.3, c.z], [Math.PI / 2, 0, 0]);
+  // banner between two poles
+  for (const dz of [-2, 2]) b.add(new THREE.CylinderGeometry(0.06, 0.06, 3.4, 8), mat("#3a3530"), [c.x - 2, 1.7, c.z + dz]);
+  const banner = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.9), new THREE.MeshToonMaterial({ map: signTexture("Highland Games", "#2f4a6b"), side: THREE.DoubleSide }));
+  banner.position.set(c.x - 2, 2.9, c.z);
+  banner.rotation.y = Math.PI / 2;
+  group.add(banner);
+}
+
 function grass(group: THREE.Group, r: () => number) {
   const geo = new THREE.ConeGeometry(0.05, 0.36, 3);
   geo.translate(0, 0.18, 0);
@@ -673,6 +741,7 @@ export function buildCity(): CityView {
   }
   grass(group, r);
   pond(group);
+  caberField(b, group);
 
   group.add(b.build());
   group.add(bFar.build({ castShadow: false }));
