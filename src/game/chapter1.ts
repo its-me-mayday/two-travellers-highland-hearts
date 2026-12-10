@@ -19,14 +19,17 @@ import {
   buildHireCar,
   buildPostcard,
   buildScale,
-  type BoxView,
   type BridgeView,
   type GateView,
   type PostcardView,
   type ScaleView,
 } from "./render/props";
 import { signTexture } from "./render/materials";
-import { HIRE_CAR, MOAT, OBJECTIVES, POSTCARDS, SPOTS, STREET, ESPLANADE, PLAZA, type Stage, type Zone } from "./sim/edinburgh";
+import { CABER, COURTYARD, HIRE_CAR, MOAT, OBJECTIVES, POSTCARDS, SPOTS, STREET, ESPLANADE, PLAZA, type Stage, type Zone } from "./sim/edinburgh";
+import { Bond } from "./sim/bond";
+import { BossFight, type FightBox } from "./bossfight";
+import { CABER_SPEED, FLY_TIME, newThrow, stepThrow, swing, type CaberThrow } from "./sim/caber";
+import { loadSave, writeSave } from "./save";
 import { seeded } from "./sim/random";
 import type { Shot } from "./cinema";
 import type { Look } from "../shared/look";
@@ -65,6 +68,8 @@ export interface World {
   /** play a cutscene (after any that is playing) */
   cinematic(shots: Shot[], onDone?: () => void): void;
   inCinema(): boolean;
+  /** move a traveller (cutscenes) */
+  place(hero: HeroIndex, at: THREE.Vector3, facing: number): void;
 }
 
 export const MAX_HEARTS = 3;
@@ -81,6 +86,21 @@ type Line = { who: Speaker; text: string };
  * Help comes only if you're stuck: after this many seconds in a stage,
  * Ciuffo chimes in, vaguely first, plainly at the end.
  */
+const BOSS_HINTS: Partial<Record<string, [number, string][]>> = {
+  shield: [
+    [30, "Quelle pietre gli danno il ghiaccio. Un telefono furbo… e qualcuno che para le schegge."],
+    [70, "Luca, tieni premuto Abilità vicino alle pietre. Nicole, l'ombrello (Azione) spacca le schegge al volo."],
+  ],
+  parade: [
+    [25, "Un cornamusaro non resiste a una parata. E c'è una linea rossa davanti al cannone…"],
+    [60, "Nicole, alza la bandierina: ti seguirà. Portalo sulla linea rossa, poi Luca spara col cannone."],
+  ],
+  armour: [
+    [25, "Quel ghiaccio è troppo spesso per i colpi. Ci vuole qualcosa di… caldo."],
+    [55, "Riempite il cuore del legame combattendo insieme, poi premete Abilità tutti e due nello stesso momento, vicini."],
+  ],
+};
+
 const HINTS: Partial<Record<Stage, [number, string][]>> = {
   gate: [
     [45, "Quella cassetta grigia sul marciapiede… sembra fatta apposta per un telefono un po' troppo furbo."],
@@ -147,18 +167,18 @@ const LINES: Record<string, Line[]> = {
   ],
   allPostcards: [{ who: "Ciuffo", text: "Tutte le cartoline! Il viaggio intero, da Edimburgo a Edimburgo. Mi commuovo. È il fieno." }],
   lockedBox: [{ who: "Luca", text: "È ghiacciata. Qualcosa la tiene bloccata." }],
+  portcullis: [{ who: "Nicole", text: "La saracinesca si alza! Dentro, presto." }],
+  bondFull: [{ who: "Ciuffo", text: "Sento un calore tra voi due… chissà cosa succede se fate la stessa cosa nello stesso momento, vicini vicini." }],
+  combo: [
+    { who: "Nicole", text: "Abbraccio caloroso!" },
+    { who: "Luca", text: "Il ghiaccio non ha speranze." },
+  ],
+  caberHello: [{ who: "Ciuffo", text: "Gli Highland Games! Il lancio del tronco. Entrate nel cerchio, se avete muscoli. O almeno coraggio." }],
 };
 
 // ------------------------------------------------------------------ entities
 
-interface HackBox {
-  view: BoxView;
-  pos: THREE.Vector3;
-  progress: number;
-  done: boolean;
-  locked: boolean;
-  onDone(): void;
-}
+type HackBox = FightBox;
 
 interface Walker {
   body: Body;
@@ -254,6 +274,19 @@ export class Chapter1 {
   private hintsGiven = 0;
   private postcards: { view: PostcardView; at: THREE.Vector3; title: string; text: string; found: boolean }[] = [];
   private postcardsFound = 0;
+
+  readonly bond = new Bond();
+  private fight: BossFight;
+  private bossHintT = 0;
+  private bossHints = 0;
+  private bossPhase = "";
+  private bondWasFull = false;
+  private save = loadSave();
+  private playT = 0;
+  private hits = 0;
+  private finaleT = -1;
+  private caber: { thr: CaberThrow; log: THREE.Mesh; landed: THREE.Vector3; best: boolean }[] = [];
+  private caberLast: (number | null)[] = [null, null];
 
   constructor(private w: World) {
     const scene = w.scene;
@@ -357,6 +390,29 @@ export class Chapter1 {
     car.position.set(HIRE_CAR.x, 0, HIRE_CAR.z);
     car.rotation.y = HIRE_CAR.yaw;
     scene.add(car);
+
+    // the boss waits in Crown Square
+    this.fight = new BossFight({
+      w,
+      bond: this.bond,
+      addBox: (b) => this.boxes.push(b),
+      spawnSwarm: (at) => this.spawnSwarm(at),
+      say: (lines) => {
+        const wasEmpty = this.lines.length === 0;
+        this.lines.push(...lines);
+        if (wasEmpty && !w.inCinema()) this.showLine();
+      },
+      onDefeated: () => this.finale(),
+    });
+
+    // a caber each for the Highland Games
+    for (let i = 0; i < 2; i++) {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 3.2, 10), new THREE.MeshToonMaterial({ color: "#9a6b43" }));
+      log.castShadow = true;
+      log.visible = false;
+      scene.add(log);
+      this.caber.push({ thr: newThrow(), log, landed: new THREE.Vector3(), best: false });
+    }
 
   }
 
@@ -681,7 +737,23 @@ export class Chapter1 {
     }
 
     // abilities and attacks
+    if (!w.inCinema()) this.playT += dt;
     for (const a of w.actors) this.actorFrame(a, dt);
+
+    // the boss, the bond meter
+    this.fight.update(dt);
+    const [a0, a1] = w.actors;
+    const swarmsOut = this.swarms.some((s) => s.active && !s.dead);
+    this.bond.update(dt, flat(a0.feet, a1.feet), this.fight.active || swarmsOut);
+    w.hud.setBond(this.bond.value / 100);
+    if (this.bond.full && !this.bondWasFull) {
+      w.fx.hearts3(a0.feet.clone().lerp(a1.feet, 0.5).add(new THREE.Vector3(0, 2, 0)), 8);
+      this.queue("bondFull");
+    }
+    this.bondWasFull = this.bond.full;
+    const bar = this.fight.bar;
+    w.hud.setBoss(bar ? bar.name : null, bar?.v ?? 0);
+    if (this.finaleT >= 0) this.finaleFrame(dt);
 
     // boxes
     for (const b of this.boxes) b.view.set(b.progress, b.done, b.locked, t);
@@ -752,6 +824,8 @@ export class Chapter1 {
         this.queue("bridge");
         this.thaw("castle");
         this.setStage("done");
+        this.fight.openGate();
+        this.queue("portcullis");
       }
     }
 
@@ -766,6 +840,15 @@ export class Chapter1 {
     const w = this.w;
     a.cooldown = Math.max(0, a.cooldown - dt);
     const luca = a.hero === 0;
+
+    // the Highland Games take over the buttons while you throw
+    if (this.caberFrame(a, dt)) return;
+
+    // the couple move: Ability pressed together, side by side, with the bond full
+    if (a.pressedAbility) {
+      const other = w.actors[1 - a.hero];
+      if (this.bond.press(a.hero, flat(a.feet, other.feet))) this.combo();
+    }
 
     // attack on press
     if (a.pressedAction && a.cooldown <= 0 && a.poseLeft <= 0) {
@@ -791,7 +874,7 @@ export class Chapter1 {
       for (const b of this.boxes) {
         const near = flat(a.feet, b.pos) < HACK_RANGE;
         if (a.pose === "hack" && near && !b.done && !b.locked) {
-          b.progress = Math.min(1, b.progress + dt / HACK_TIME);
+          b.progress = Math.min(1, b.progress + dt / (b.time ?? HACK_TIME));
           if (Math.random() < dt * 10) w.fx.sparkle(b.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), "#7fe0ff", 2);
           if (b.progress >= 1) {
             b.done = true;
@@ -799,7 +882,7 @@ export class Chapter1 {
             b.onDone();
           }
         } else if (!b.done) {
-          b.progress = Math.max(0, b.progress - dt * 0.6);
+          b.progress = Math.max(0, b.progress - dt * (b.decay ?? 0.6));
         }
         if (a.pose === "hack" && near && b.locked) this.queue("lockedBox");
       }
@@ -823,8 +906,11 @@ export class Chapter1 {
       return len < spec.range && (len < 0.6 || d.divideScalar(len).dot(fwd) > spec.cos);
     };
 
+    if (this.fight.onAttack(a, inFront)) this.hits++;
     for (const sw of this.swarms) {
       if (!sw.active || sw.dead || !inFront(sw.pos)) continue;
+      this.bond.hit(a.hero);
+      this.hits++;
       sw.hp -= 1;
       sw.stun = 0.8;
       sw.retreat = 0.6;
@@ -837,6 +923,8 @@ export class Chapter1 {
     }
     for (const s of this.sheep) {
       if (s.mood === "calm" || !inFront(s.feet)) continue;
+      this.bond.hit(a.hero);
+      this.hits++;
       s.hp -= 1;
       s.mood = "frozen";
       s.timer = 1.2;
@@ -852,6 +940,233 @@ export class Chapter1 {
         w.fx.hearts3(s.feet.clone().add(new THREE.Vector3(0, 1.2, 0)), 6);
       }
     }
+  }
+
+  /** MacGelo is down: the closing film. */
+  private finale() {
+    const w = this.w;
+    this.finaleT = 0;
+    this.setStage("end");
+    this.lines = [];
+    // Ciuffo shows up for the ending, by the gate
+    this.ciuffo.root.position.set(3.6, 0, COURTYARD.z0 - 5);
+    this.ciuffoPos.copy(this.ciuffo.root.position);
+    const bp = this.fight.position;
+    // look at him from the middle of the square, whatever corner he fell in
+    const toMid = new THREE.Vector3(-bp.x, 0, (COURTYARD.z0 + COURTYARD.z1) / 2 - bp.z);
+    if (toMid.lengthSq() < 4) toMid.set(0, 0, 1);
+    toMid.normalize();
+    const c1 = bp.clone().addScaledVector(toMid, 7).setY(3);
+    const c2 = bp.clone().addScaledVector(toMid, 9.5).setY(4.2);
+    const shots: Shot[] = [
+      { from: [[c1.x, c1.y, c1.z], [bp.x, 3, bp.z]], to: [[c2.x, c2.y, c2.z], [bp.x, 2.5, bp.z]], dur: 3.5, say: { who: "MacGelo", text: "No… la mia cornamusa… si… scioglie…" } },
+      { from: [[0, 5, COURTYARD.z0 - 1], [0, 3, -142]], to: [[0, 9, COURTYARD.z0 + 3], [0, 6, -145]], dur: 4.5, say: { who: "Nicole", text: "Guarda! Il sole!" } },
+      { from: [[0, 26, -40], [0, 18, -130]], to: [[0, 18, -78], [0, 22, -135]], dur: 6.5, say: { who: "Ciuffo", text: "Il gelo se ne va. Edimburgo si risveglia: cornamuse, turisti, pecore… tutto torna caldo." } },
+      { from: [[3.4, 2.1, -132.6], [0, 1.15, -136]], to: [[2.6, 1.8, -133.4], [0, 1.2, -136]], dur: 5, say: { who: "Luca", text: "Sai cosa? Il viaggio più bello è stato con te." } },
+      { from: [[-3.4, 2.1, -132.6], [0, 1.15, -136]], to: [[-2.6, 1.8, -133.4], [0, 1.2, -136]], dur: 4.5, say: { who: "Nicole", text: "E non è ancora finito." } },
+      { from: [[6, 2.2, COURTYARD.z0 - 9], [3.6, 1.4, COURTYARD.z0 - 5]], to: [[5.5, 2, COURTYARD.z0 - 7.5], [3.6, 1.6, COURTYARD.z0 - 5]], dur: 5, say: { who: "Ciuffo", text: "Ve l'avevo detto: due cuori caldi battono qualsiasi inverno. Ora piangerò. È il fieno." } },
+      { from: [[0, 30, -150], [0, 40, -400]], to: [[0, 34, -160], [0, 46, -400]], dur: 6.5, say: { who: "Cailleach", text: "Godetevela, colombelle. Edimburgo era solo l'inizio. Nelle Highlands il freddo morde davvero…" } },
+    ];
+    w.cinematic(shots, () => this.endCard());
+  }
+
+  /** The closing film's moving parts: shatter, thaw, fireworks, the couple. */
+  private finaleFrame(dt: number) {
+    const w = this.w;
+    const prev = this.finaleT;
+    this.finaleT += dt;
+    const t = this.finaleT;
+    this.fight.setShatter(Math.min(1, Math.max(0, (t - 1.2) / 1.6)));
+    if (prev < 2 && t >= 2) w.fx.ice(this.fight.position.add(new THREE.Vector3(0, 3, 0)), 160);
+    if (prev < 3.5 && t >= 3.5) {
+      // the city thaws: every statue, every sheep, the snow stops
+      for (const z of ["gate", "midges", "sheep", "castle"] as Zone[]) this.thaw(z);
+      for (const s of this.sheep) s.mood = "calm";
+      for (const s of this.swarms) s.dead = true;
+      this.thawProgress = 1;
+    }
+    // fireworks over the castle for the rest of the film
+    if (t > 3.5 && Math.random() < dt * 5) {
+      const colors = ["#ff5c8a", "#ffcf5a", "#6aa8ff", "#7fe6a0", "#ffffff"];
+      const at = new THREE.Vector3((Math.random() - 0.5) * 40, 22 + Math.random() * 14, -120 - Math.random() * 40);
+      w.fx.firework(at, colors[Math.floor(Math.random() * colors.length)]);
+    }
+    // the couple, face to face in the square
+    if (prev < 14.5 && t >= 14.5) {
+      w.place(0, new THREE.Vector3(-0.75, 0, -136), 0);
+      w.place(1, new THREE.Vector3(0.75, 0, -136), Math.PI);
+    }
+    if (t >= 14.5 && t < 24) {
+      for (const a of w.actors) {
+        a.pose = "hug";
+        a.poseLeft = 0.5;
+      }
+      if (Math.random() < dt * 3) w.fx.hearts3(new THREE.Vector3(0, 2.4, -136), 2);
+    }
+  }
+
+  private endCard() {
+    const w = this.w;
+    const [found, total] = this.postcardScore;
+    const mins = Math.floor(this.playT / 60);
+    const secs = Math.round(this.playT % 60);
+    const time = `${mins}:${String(secs).padStart(2, "0")}`;
+    // remember it
+    const seen = new Set(this.save.postcards);
+    for (const p of this.postcards) if (p.found) seen.add(p.title);
+    this.save.postcards = [...seen];
+    const best = this.save.chapter1.bestTime;
+    this.save.chapter1 = { done: true, bestTime: best === null ? this.playT : Math.min(best, this.playT) };
+    writeSave(this.save);
+    const fmt = (m: number) => (m > 0 ? `${m.toFixed(1).replace(".", ",")} m` : "—");
+    w.hud.showCard(
+      "Capitolo 1 completato",
+      "Edimburgo",
+      `Tempo ${time} · Cartoline ${found}/${total} (album ${seen.size}/${total}) · Colpi a segno ${this.hits}<br>` +
+        `Lancio del tronco: Luca ${fmt(this.save.caber[0])} · Nicole ${fmt(this.save.caber[1])}<br><br>` +
+        `<b>Prossimamente: Pitlochry</b>`,
+    );
+    this.finished = true;
+  }
+
+  /** a new swarm (MacGelo calls them in) */
+  private spawnSwarm(at: THREE.Vector3) {
+    const view = buildSwarm();
+    view.root.position.copy(at);
+    this.w.scene.add(view.root);
+    this.swarms.push({ view, pos: at.clone(), home: at.clone(), hp: 2, active: true, dead: false, retreat: 0, stun: 0 });
+    this.w.fx.sparkle(at, "#2a2630", 12);
+  }
+
+  /** Abbraccio caloroso: a heat wave around the two of them. */
+  private combo() {
+    const w = this.w;
+    const [a, b] = w.actors;
+    const mid = a.feet.clone().lerp(b.feet, 0.5);
+    for (const x of w.actors) {
+      const other = w.actors[1 - x.hero];
+      x.motion.facing = yawTo(x.feet, other.feet);
+      x.pose = "hug";
+      x.poseT = 0;
+      x.poseLeft = 1.4;
+      w.buzz(x.hero, 200);
+    }
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2;
+      w.fx.sparkle(mid.clone().add(new THREE.Vector3(Math.cos(ang) * 2.5, 1, Math.sin(ang) * 2.5)), "#ffb347", 4);
+    }
+    w.fx.hearts3(mid.clone().add(new THREE.Vector3(0, 2, 0)), 16);
+    w.fx.ice(mid.clone().add(new THREE.Vector3(0, 1, 0)), 40);
+    // the warmth melts everything frozen around them
+    for (const sw of this.swarms) {
+      if (sw.active && !sw.dead && flat(sw.pos, mid) < 10) {
+        sw.dead = true;
+        w.fx.sparkle(sw.pos, "#ffe28a", 20);
+      }
+    }
+    for (const sh of this.sheep) {
+      if (sh.mood !== "calm" && flat(sh.feet, mid) < 10) {
+        sh.mood = "calm";
+        sh.hp = 0;
+        w.fx.hearts3(sh.feet.clone().add(new THREE.Vector3(0, 1.2, 0)), 4);
+      }
+    }
+    this.fight.combo(mid);
+    this.queue("combo");
+  }
+
+  /**
+   * The caber toss. Returns true while this traveller is busy throwing
+   * (the buttons belong to the mini-game then).
+   */
+  private caberFrame(a: Actor, dt: number): boolean {
+    const w = this.w;
+    const c = this.caber[a.hero];
+    const thr = c.thr;
+    const station = new THREE.Vector3(CABER.x, 0, CABER.z);
+    const inRing = flat(a.feet, station) < CABER.r;
+    const dir = new THREE.Vector3(Math.cos(CABER.dir), 0, -Math.sin(CABER.dir));
+    const other = this.caber[1 - a.hero].thr;
+    const enemiesNear = this.fight.active;
+
+    if (thr.phase === "idle" || thr.phase === "done") {
+      if (thr.phase === "done" && thr.t > 2.5) {
+        thr.phase = "idle";
+        c.log.visible = false;
+      }
+      if (thr.phase === "done") stepThrow(thr, dt, false);
+      // start: step into the circle and press Action
+      if (inRing && a.pressedAction && !enemiesNear && a.poseLeft <= 0 && other.phase !== "power" && other.phase !== "angle") {
+        Object.assign(thr, newThrow(), { phase: "power" });
+        w.place(a.hero, station.clone().addScaledVector(dir, -0.2), CABER.dir);
+        a.pose = "caber";
+        a.poseT = 0;
+        a.poseLeft = 999;
+        c.log.visible = true;
+        return true;
+      }
+      if (inRing && !enemiesNear) this.queue("caberHello");
+      return false;
+    }
+
+    stepThrow(thr, dt, a.pressedAction);
+    const hands = a.feet.clone().add(new THREE.Vector3(0, 1.75, 0));
+    if (thr.phase === "power" || thr.phase === "angle") {
+      // held upright, wobbling
+      c.log.position.copy(hands).add(new THREE.Vector3(0, 0.6, 0)).addScaledVector(dir, 0.25);
+      c.log.rotation.set(0, 0, Math.sin(thr.t * 7) * 0.08);
+      w.hud.setMeter(
+        a.hero,
+        thr.phase === "power"
+          ? { label: "Forza: premi Azione", value: swing(thr.t, CABER_SPEED.power), sweet: [0.85, 1] }
+          : { label: "Angolo: premi Azione", value: swing(thr.t, CABER_SPEED.angle), sweet: [0.42, 0.58] },
+      );
+      return true;
+    }
+    w.hud.setMeter(a.hero, null);
+    if (thr.phase === "fly") {
+      if (thr.t < dt * 1.5) {
+        // just thrown
+        a.pose = "cheer";
+        a.poseT = 0;
+        a.poseLeft = 1.4;
+        c.landed.copy(station).addScaledVector(dir, thr.distance);
+        w.buzz(a.hero, 60);
+      }
+      const k = Math.min(1, thr.t / FLY_TIME);
+      c.log.position.copy(hands).lerp(c.landed, k);
+      c.log.position.y = THREE.MathUtils.lerp(hands.y, 0.2, k) + Math.sin(k * Math.PI) * (2 + thr.distance * 0.35);
+      // end over end: a perfect toss lands flat pointing straight ahead
+      c.log.rotation.set(0, 0, 0);
+      c.log.rotateOnWorldAxis(new THREE.Vector3(-dir.z, 0, dir.x), -k * Math.PI * (0.5 + (1 - Math.abs(thr.angle - 0.5) * 2) * 0.5));
+      return true;
+    }
+    if (thr.phase === "done" && thr.t < dt * 1.5) {
+      w.fx.dust(c.landed.clone(), 12);
+      const prev = this.save.caber[a.hero];
+      c.best = thr.distance > prev;
+      if (c.best) {
+        this.save.caber[a.hero] = thr.distance;
+        writeSave(this.save);
+      }
+      this.caberLast[a.hero] = thr.distance;
+      w.hud.showResult(a.hero, `${thr.distance.toFixed(1).replace(".", ",")} m<small>${c.best ? "Nuovo record!" : `Record: ${prev.toFixed(1).replace(".", ",")} m`}</small>`);
+      const o = this.caberLast[1 - a.hero];
+      if (o !== null) {
+        const mine = thr.distance;
+        const winner = mine === o ? null : mine > o ? a.hero : 1 - a.hero;
+        this.lines.push({
+          who: "Ciuffo",
+          text:
+            winner === null
+              ? "Pari! Che coppia equilibrata. Sospetto."
+              : `${winner === 0 ? "Luca" : "Nicole"} vince il lancio del tronco! L'altro offre il whisky.`,
+        });
+        if (this.lines.length === 1) this.showLine();
+        this.caberLast = [null, null];
+      }
+    }
+    return false;
   }
 
   private swarmFrame(sw: Swarm, dt: number, t: number) {
@@ -915,6 +1230,7 @@ export class Chapter1 {
   }
 
   private storyTriggers() {
+    if (this.finaleT >= 0) return;
     const a = this.w.actors;
     const minZ = Math.min(a[0].feet.z, a[1].feet.z);
     if (minZ < -10 && !this.gateBox.done) {
@@ -947,37 +1263,7 @@ export class Chapter1 {
       this.queue("scale");
       if (!frozenLeft && !this.scaleFull) this.setStage("scale");
     }
-    if (minZ < SPOTS.finish && this.bridgeDown >= 1 && !this.finished) {
-      this.finished = true;
-      this.cheer();
-      this.thawProgress = 1;
-      // the Cailleach's farewell over the castle, then the chapter card
-      this.w.cinematic(
-        [
-          {
-            from: [[0, 3, -116], [0, 14, -145]],
-            to: [[0, 8, -104], [0, 20, -150]],
-            dur: 6,
-            say: { who: "Cailleach", text: "Due cuori caldi nella MIA città? Che schifo. Ci vediamo a Pitlochry, colombelle." },
-          },
-          {
-            from: [[0, 2.2, -116.5], [0, 1.2, -121]],
-            to: [[0, 1.8, -117.8], [0, 1.2, -121]],
-            dur: 4,
-            say: { who: "Ciuffo", text: "Uh, permalosa. E ricordatevi: a Kilchoan il distributore è chiuso. Il pieno fatelo a Mallaig." },
-          },
-        ],
-        () => {
-          const [found, total] = this.postcardScore;
-          this.w.hud.showCard(
-            "Capitolo 1 completato",
-            "Edimburgo",
-            `Il cancello è aperto, i moscerini spariti, le pecore felici. Cartoline trovate: ${found} di ${total}. Prossima fermata: Pitlochry.`,
-          );
-        },
-      );
-
-    }
+    if (this.fight.active && this.stage !== "boss") this.setStage("boss");
   }
 
   private checkpoints() {
@@ -994,11 +1280,28 @@ export class Chapter1 {
 
   private hints(dt: number) {
     if (this.lines.length || this.w.inCinema() || this.stage === "intro") return; // never talk over someone
+    if (this.stage === "boss") return this.bossHint(dt);
     this.stageT += dt;
     const list = HINTS[this.stage];
     const next = list?.[this.hintsGiven];
     if (!next || this.stageT < next[0]) return;
     this.hintsGiven++;
+    this.lines.push({ who: "Ciuffo", text: next[1] });
+    this.showLine();
+  }
+
+  private bossHint(dt: number) {
+    const phase = this.fight.phase;
+    if (phase !== this.bossPhase) {
+      this.bossPhase = phase;
+      this.bossHintT = 0;
+      this.bossHints = 0;
+    }
+    this.bossHintT += dt;
+    const list = BOSS_HINTS[phase];
+    const next = list?.[this.bossHints];
+    if (!next || this.bossHintT < next[0]) return;
+    this.bossHints++;
     this.lines.push({ who: "Ciuffo", text: next[1] });
     this.showLine();
   }

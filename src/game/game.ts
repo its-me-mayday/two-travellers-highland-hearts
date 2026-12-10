@@ -159,6 +159,12 @@ export class Game {
       hurt: (a, from) => this.hurt(a as Traveller, from),
       cinematic: (shots: Shot[], onDone?: () => void) => this.cinema.play({ shots, skippable: false, onDone }),
       inCinema: () => this.cinema.playing,
+      place: (hero, at, facing) => {
+        this.teleport(hero, at.x, at.y, at.z);
+        const t = this.travellers[hero];
+        t.motion = newMotion(facing);
+        t.rig.yaw = facing;
+      },
     };
     this.chapter = new Chapter1(world);
     // the opening film, then the chapter begins
@@ -358,6 +364,10 @@ export class Game {
     this.sun.target.position.copy(mid);
     this.sky.update(this.clock, mid);
     this.fx.frost += (this.chapter.frost - this.fx.frost) * Math.min(1, dt);
+    // the sun comes out as the city thaws
+    const warm = 1 - this.fx.frost;
+    this.sun.intensity = 2.3 + warm * 0.9;
+    this.sun.color.setRGB(1, 0.88 + warm * 0.06, 0.74 + warm * 0.04);
     this.fx.update(dt, mid, this.clock);
     this.hud.update(dt);
   }
@@ -365,7 +375,7 @@ export class Game {
   private fixedStep(dt: number) {
     for (const t of this.travellers) {
       // no walking while hacking or hurt; slow while waving the flag
-      const busy = t.pose === "hack" || t.pose === "hurt";
+      const busy = t.pose === "hack" || t.pose === "hurt" || t.pose === "caber" || t.pose === "hug";
       const input = busy ? { ...t.input, x: 0, y: 0, jump: false } : t.pose === "flag" ? { ...t.input, x: t.input.x * 0.8, y: t.input.y * 0.8 } : t.input;
       const want = stepMotion(t.motion, input, t.rig.yaw, dt);
       const res = this.physics.move(t.body, want);
