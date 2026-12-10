@@ -52,6 +52,20 @@ Up the Royal Mile from Holyrood Park to the Castle:
 - **The livestock scale** on the Esplanade needs three sheep to break the ice on the
   drawbridge winch. Then Luca hacks it, the bridge comes down, and the Cailleach
   shows up to complain.
+- **Boss: MacGelo**, the Cailleach's frozen piper, in Crown Square. His ice shield
+  is fed by two standing stones: Luca has to hack both while Nicole keeps him busy.
+  Then he gets cocky and starts parading around the square, so Nicole lures him with
+  her flag into the line of the One O'Clock Gun and Luca fires it. His frost armour
+  only melts with the couple move. Watch out for frost rings (jump them) and
+  ice shards (hit them).
+- **Bond meter:** acting together (hits close to each other, guiding, hacking) fills
+  the heart in the middle of the HUD. When it's full, press *Ability* together
+  and you get the *Abbraccio caloroso*: a heat wave that clears midges, calms sheep
+  and melts MacGelo's armour.
+- **Highland Games:** a caber toss near the Royal Mile, with a power bar and a release
+  angle. Each player's record is saved.
+- **Finale:** MacGelo shatters, the sun comes back, fireworks over the castle, then an
+  end card with your time, postcards and records (saved in the browser).
 
 Nine postcards are hidden around the city, each with a curiosity about the place
 where you find it (Arthur's Seat, the Heart of Midlothian, the One O'Clock Gun…).
@@ -70,7 +84,7 @@ Highland cow comments on everything.
 1. ✅ Platform: room, QR, phone controllers (network layer from Love Racing)
 2. ✅ Two travellers in split-screen, third-person camera, look-around
 3. ✅ Chapter 1, Edinburgh: hack and guide flag, crowd puzzle, midges, sheep, scale and drawbridge, Ciuffo
-4. Bond meter and couple combos, Highland Games mini-games, saves, a proper boss fight
+4. ✅ Bond meter and couple combo, caber toss, saves, boss MacGelo, closing film
 5. Chapters 2–7: Pitlochry, Aberdeen, Loch Ness, Skye, Mull, Stirling
 6. Music, sound, ending
 
