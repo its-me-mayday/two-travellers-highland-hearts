@@ -848,3 +848,207 @@
 .game:has(.hud.is-cinema) .split-line {
   display: none;
 }
+
+/* bond meter: a heart between the two halves that fills up */
+.hud-bond {
+  position: absolute;
+  left: 50%;
+  bottom: 1.2rem;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  transition: opacity 0.4s ease;
+}
+
+.hud-bond svg {
+  width: 3.6rem;
+  height: 3.3rem;
+  filter: drop-shadow(0 3px 0 rgb(0 0 0 / 0.35));
+}
+
+.hud-bond-back {
+  fill: rgb(20 20 30 / 0.55);
+  stroke: #fff;
+  stroke-width: 2.2;
+}
+
+.hud-bond-fill {
+  fill: #ff5c8a;
+}
+
+.hud-bond-level {
+  transition: y 0.3s ease;
+}
+
+.hud-bond span {
+  font: 800 0.65rem/1 var(--body);
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 2px 3px rgb(0 0 0 / 0.6);
+}
+
+.hud-bond.is-full svg {
+  animation: bond-pulse 0.8s ease-in-out infinite;
+}
+
+.hud-bond.is-full .hud-bond-fill {
+  fill: #ffcf5a;
+}
+
+@keyframes bond-pulse {
+  50% {
+    transform: scale(1.15);
+    filter: drop-shadow(0 0 14px #ffcf5a);
+  }
+}
+
+/* boss bar */
+.hud-boss {
+  position: absolute;
+  left: 50%;
+  top: 5.6rem;
+  transform: translateX(-50%);
+  width: min(40rem, 70vw);
+  display: grid;
+  gap: 0.35rem;
+  justify-items: center;
+}
+
+.hud-boss-name {
+  font: italic 800 1.3rem/1 var(--display);
+  color: #fff;
+  text-shadow:
+    0 2px 0 rgb(0 0 0 / 0.4),
+    0 0 14px rgb(127 230 255 / 0.6);
+}
+
+.hud-boss-bar {
+  position: relative;
+  width: 100%;
+  height: 0.9rem;
+  border-radius: 999px;
+  background: rgb(10 14 20 / 0.7);
+  border: 2px solid #fff;
+  overflow: hidden;
+}
+
+.hud-boss-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #5aa8e0, #bfe6ff);
+  transition: width 0.4s ease;
+}
+
+.hud-boss-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #fff;
+}
+
+.hud-boss-bar i:nth-of-type(1) {
+  left: 33.3%;
+}
+
+.hud-boss-bar i:nth-of-type(2) {
+  left: 66.6%;
+}
+
+.hud-boss.hit .hud-boss-bar {
+  animation: boss-hit 0.3s ease;
+}
+
+@keyframes boss-hit {
+  50% {
+    transform: scale(1.04);
+    border-color: #ffcf5a;
+  }
+}
+
+/* caber toss meter and results */
+.hud-meter {
+  position: absolute;
+  left: 50%;
+  bottom: 30%;
+  transform: translateX(-50%);
+  width: min(22rem, 70%);
+  display: grid;
+  gap: 0.4rem;
+  justify-items: center;
+}
+
+.hud-meter-label {
+  font: 800 0.9rem/1 var(--body);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 2px 3px rgb(0 0 0 / 0.6);
+}
+
+.hud-meter-track {
+  position: relative;
+  width: 100%;
+  height: 1.3rem;
+  border-radius: 999px;
+  background: rgb(10 14 20 / 0.7);
+  border: 2px solid #fff;
+  overflow: hidden;
+}
+
+.hud-meter-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--c), var(--gold));
+}
+
+.hud-meter-sweet {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgb(255 255 255 / 0.35);
+  border-left: 2px solid #fff;
+  border-right: 2px solid #fff;
+}
+
+.hud-result {
+  position: absolute;
+  left: 50%;
+  top: 28%;
+  transform: translateX(-50%);
+  text-align: center;
+  color: #fff;
+  font: italic 800 3rem/1 var(--display);
+  text-shadow:
+    0 3px 0 rgb(0 0 0 / 0.35),
+    0 0 20px rgb(0 0 0 / 0.4);
+  white-space: nowrap;
+}
+
+.hud-result small {
+  display: block;
+  margin-top: 0.4rem;
+  font: 700 0.95rem/1.2 var(--body);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.hud-result.in {
+  animation: result-in 0.5s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes result-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.6);
+  }
+}
+
+.hud.is-cinema .hud-location,
+.hud.is-cinema .hud-bond,
+.hud.is-cinema .hud-boss,
+.hud.is-cinema .hud-meter {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}

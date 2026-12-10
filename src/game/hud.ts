@@ -5,13 +5,14 @@
 
 import { HEROES, type HeroIndex } from "../shared/protocol";
 
-export type Speaker = "Ciuffo" | "Luca" | "Nicole" | "Cailleach";
+export type Speaker = "Ciuffo" | "Luca" | "Nicole" | "Cailleach" | "MacGelo";
 
 const SPEAKER_COLOR: Record<Speaker, string> = {
   Ciuffo: "#e8b44a",
   Luca: "#6aa8ff",
   Nicole: "#ff7aa2",
   Cailleach: "#9fd8ff",
+  MacGelo: "#7fe6ff",
 };
 
 export interface Marker {
@@ -41,6 +42,11 @@ export class Hud {
   private letterbox: HTMLElement;
   private skip: HTMLElement;
   private typing = { text: "", shown: 0 };
+  private meters: HTMLElement[] = [];
+  private results: HTMLElement[] = [];
+  private resultT = [0, 0];
+  private boss: HTMLElement;
+  private bond: HTMLElement;
   private objectiveT = 0;
   private collectT = 0;
   private locationT = 0;
@@ -55,6 +61,8 @@ export class Hud {
           <div class="hud-marker-ring"><div class="hud-marker-btn"></div></div>
           <div class="hud-marker-label"></div>
         </div>
+        <div class="hud-meter" hidden><div class="hud-meter-label"></div><div class="hud-meter-track"><div class="hud-meter-fill"></div><div class="hud-meter-sweet"></div></div></div>
+        <div class="hud-result" hidden></div>
         <div class="hud-player">
           <div class="hud-portrait"><span>${HEROES[hero].name[0]}</span></div>
           <div class="hud-player-info">
@@ -65,6 +73,8 @@ export class Hud {
       </div>`;
     this.root.innerHTML = `
       ${half(0)}${half(1)}
+      <div class="hud-boss" hidden><div class="hud-boss-name"></div><div class="hud-boss-bar"><div class="hud-boss-fill"></div><i></i><i></i></div></div>
+      <div class="hud-bond"><svg viewBox="0 0 32 29" aria-hidden="true"><defs><clipPath id="bond-clip"><rect class="hud-bond-level" x="0" y="29" width="32" height="29"/></clipPath></defs><path class="hud-bond-back" d="M16 28 3.2 15.4A8.3 8.3 0 0 1 16 4.9a8.3 8.3 0 0 1 12.8 10.5Z"/><path class="hud-bond-fill" clip-path="url(#bond-clip)" d="M16 28 3.2 15.4A8.3 8.3 0 0 1 16 4.9a8.3 8.3 0 0 1 12.8 10.5Z"/></svg><span>Legame</span></div>
       <div class="hud-objective" hidden><span class="hud-objective-kicker">Obiettivo</span><span class="hud-objective-text"></span></div>
       <div class="hud-collect" hidden>
         <div class="hud-collect-card"></div>
@@ -81,7 +91,11 @@ export class Hud {
       this.hearts.push(h.querySelector(".hud-hearts")!);
       this.markers.push(h.querySelector(".hud-marker")!);
       this.vignettes.push(h.querySelector(".hud-vignette")!);
+      this.meters.push(h.querySelector(".hud-meter")!);
+      this.results.push(h.querySelector(".hud-result")!);
     });
+    this.boss = this.root.querySelector(".hud-boss")!;
+    this.bond = this.root.querySelector(".hud-bond")!;
     this.objective = this.root.querySelector(".hud-objective")!;
     this.objectiveText = this.root.querySelector(".hud-objective-text")!;
     this.subs = this.root.querySelector(".hud-subs")!;
@@ -187,7 +201,58 @@ export class Hud {
     this.card.hidden = true;
   }
 
+  /** the bond meter, 0..1; full makes it glow */
+  setBond(v: number) {
+    const k = Math.round(v * 100) / 100;
+    if (this.bond.dataset.v === String(k)) return;
+    this.bond.dataset.v = String(k);
+    this.bond.querySelector(".hud-bond-level")!.setAttribute("y", String(29 * (1 - k)));
+    this.bond.classList.toggle("is-full", k >= 1);
+  }
+
+  /** boss health bar (three phases); null hides it */
+  setBoss(name: string | null, v = 1) {
+    this.boss.hidden = !name;
+    if (!name) return;
+    if (this.boss.querySelector(".hud-boss-name")!.textContent !== name) this.boss.querySelector(".hud-boss-name")!.textContent = name;
+    (this.boss.querySelector(".hud-boss-fill") as HTMLElement).style.width = `${Math.max(0, v) * 100}%`;
+  }
+
+  hitBoss() {
+    this.restart(this.boss, "hit");
+  }
+
+  /** a timing meter in one half (the caber toss); sweet: the ideal zone */
+  setMeter(hero: HeroIndex, m: { label: string; value: number; sweet?: [number, number] } | null) {
+    const el = this.meters[hero];
+    el.hidden = !m;
+    if (!m) return;
+    el.querySelector(".hud-meter-label")!.textContent = m.label;
+    (el.querySelector(".hud-meter-fill") as HTMLElement).style.width = `${m.value * 100}%`;
+    const sw = el.querySelector(".hud-meter-sweet") as HTMLElement;
+    sw.hidden = !m.sweet;
+    if (m.sweet) {
+      sw.style.left = `${m.sweet[0] * 100}%`;
+      sw.style.width = `${(m.sweet[1] - m.sweet[0]) * 100}%`;
+    }
+  }
+
+  /** a big result in one half, for a few seconds */
+  showResult(hero: HeroIndex, html: string) {
+    const el = this.results[hero];
+    el.innerHTML = html;
+    el.hidden = false;
+    this.restart(el, "in");
+    this.resultT[hero] = 3.5;
+  }
+
   update(dt: number) {
+    for (const h of [0, 1] as const) {
+      if (this.resultT[h] > 0) {
+        this.resultT[h] -= dt;
+        if (this.resultT[h] <= 0) this.results[h].hidden = true;
+      }
+    }
     if (this.typing.shown < this.typing.text.length) {
       this.typing.shown = Math.min(this.typing.text.length, this.typing.shown + dt * 55);
       this.line.textContent = this.typing.text.slice(0, Math.floor(this.typing.shown));
